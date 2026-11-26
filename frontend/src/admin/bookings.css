@@ -1,0 +1,17 @@
+.table-booking-badge{display:flex;align-items:flex-start;gap:5px;width:100%;margin:0 0 6px;padding:5px 8px;border-radius:6px;font-size:11px;line-height:1.3;text-align:left;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe}
+.table-booking-badge svg{margin-top:1px;flex-shrink:0}
+.table-booking-badge b{display:block;font-weight:800;letter-spacing:.2px}
+.table-booking-badge small{display:block;font-size:10px;font-weight:500;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.table-booking-badge>span{min-width:0;flex:1}
+.table-booking-badge.soon{background:#fff7ed;color:#9a3412;border-color:#fdba74}
+.table-booking-badge.late{background:#fef2f2;color:#991b1b;border-color:#fca5a5}
+
+/* Table occupancy timer: red until food is served, green after, grey once the bill is sent */
+.table-timer{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:11px;line-height:1.2;font-variant-numeric:tabular-nums;border:1px solid transparent;white-space:nowrap;max-width:100%}
+.table-timer b{font-weight:800;font-size:12px}
+.table-timer small{display:inline;font-size:10px;font-weight:600;opacity:.9;text-transform:none;letter-spacing:0}
+.table-timer.waiting{background:#dc2626;color:#fff;border-color:#b91c1c}
+.table-timer.served{background:#16a34a;color:#fff;border-color:#15803d}
+.table-timer.stopped{background:#f3f4f6;color:#374151;border-color:#d1d5db}
+.table-timer.stopped.served{box-shadow:inset 3px 0 0 #16a34a}
+.table-timer.stopped.waiting{box-shadow:inset 3px 0 0 #dc2626}

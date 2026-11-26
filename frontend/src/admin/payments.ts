@@ -1,0 +1,31 @@
+import { z } from 'zod'
+import { orderSchema, type Order } from './model'
+export const paymentKey='restaurant-payments-us-demo-v1'
+export const paymentSchema=z.object({
+  id:z.string(),
+  orderId:z.string(),
+  method:z.enum(['Cash','Card','Online']),
+  subtotalCents:z.number().int().nonnegative().optional(),
+  discountCents:z.number().int().nonnegative().optional(),
+  taxCents:z.number().int().nonnegative().optional(),
+  taxLines:z.array(z.object({name:z.string(),kind:z.enum(['percent','fixed']),value:z.number(),cents:z.number().int()})).optional(),
+  amountCents:z.number().int().nonnegative(),
+  tenderedCents:z.number().int().nonnegative(),
+  changeCents:z.number().int().nonnegative(),
+  reference:z.string(),
+  created:z.string().datetime(),
+  source:z.literal('demo'),
+  order:orderSchema,
+  cashier:z.string()
+})
+export type Payment=z.infer<typeof paymentSchema>
+export function loadPayments():Payment[]{
+  try {
+    const parsed = z.array(paymentSchema).safeParse(JSON.parse(localStorage.getItem(paymentKey)||'[]'))
+    return parsed.success ? parsed.data : []
+  } catch {
+    return []
+  }
+}
+export function toCents(value:string){if(!/^\d+(\.\d{1,2})?$/.test(value.trim()))throw new Error('Enter a valid amount with up to two decimals.');const [whole,fraction='']=value.trim().split('.');const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));if(!Number.isSafeInteger(cents)||cents>100000000)throw new Error('Amount is too large.');return cents}
+export function preparePayment(order:Order,existing:Payment[],method:Payment['method'],received:string,cashier:string):Payment{if(existing.some(p=>p.orderId===order.id))throw new Error('This order is already paid. Reopen its receipt.');const amountCents=Math.round(order.total*100);if(amountCents!==order.lines.reduce((sum,line)=>sum+Math.round(line.price*100)*line.qty,0))throw new Error('Order total needs review.');const tenderedCents=method==='Cash'?toCents(received):amountCents;if(tenderedCents<amountCents)throw new Error('Insufficient cash received.');return paymentSchema.parse({id:crypto.randomUUID(),orderId:order.id,method,amountCents,tenderedCents,changeCents:tenderedCents-amountCents,reference:method==='Cash'?'Cash demo':'DEMO-'+crypto.randomUUID().slice(0,8),created:new Date().toISOString(),source:'demo',order:structuredClone(order),cashier})}

@@ -1,0 +1,676 @@
+import { serviceRequest, refreshOrders, syncWorkspaceToServer } from './admin/service'
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  buildWhatsAppUrl,
+  dataKey,
+  dataSchema,
+  money,
+  restaurantTimeZone,
+  type Order,
+} from './admin/model'
+import { loadDemoWorkspace } from './admin/demo-data'
+import { loadPayments, toCents, type Payment } from './admin/payments'
+import { appliesTo, computeTaxLines, taxLabel, type BillTax, type TaxLine } from './admin/taxes'
+import './Billing.css'
+
+const GST_RATES = [5, 13, 16, 17, 18]
+const messageId = () => 'msg-bill-' + Date.now()
+// Only a tax named exactly "GST" goes in the GST section; e.g. "Card GST" stays an other tax.
+const isGst = (name: string) => name.trim().toLowerCase() === 'gst'
+
+export default function Billing({
+  order,
+  cashier,
+  onClose,
+  onPaid,
+}: {
+  order: Order
+  cashier: string
+  onClose: () => void
+  onPaid: () => void
+}) {
+  const [method, setMethod] = useState<Payment['method']>('Cash')
+  const [received, setReceived] = useState('')
+  const [discountPercent, setDiscountPercent] = useState(0)
+  const [pendingDiscountPct, setPendingDiscountPct] = useState<number | null>(
+    order.membershipDiscount && order.membershipDiscount > 0 ? order.membershipDiscount : null
+  )
+  const [printMode, setPrintMode] = useState<'receipt' | 'kot'>('receipt')
+  const [error, setError] = useState('')
+  const [discountMsgSent, setDiscountMsgSent] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [payment, setPayment] = useState(() => {
+    try {
+      return loadPayments().find(p => p.orderId === order.id)
+    } catch {
+      return undefined
+    }
+  })
+  const [settings] = useState(() => loadDemoWorkspace().data.settings)
+  // Taxes set up by the admin; "auto" ones start ticked. The cashier can untick any and add one-off custom taxes.
+  const allPresets = settings.taxes || []
+  // GST has its own section with a custom rate; every other tax (service charge, card fee…) is under "Other taxes".
+  const gstPreset = allPresets.find(tax => isGst(tax.name) && tax.kind === 'percent')
+  const presets = allPresets.filter(tax => !isGst(tax.name))
+  const [gstOn, setGstOn] = useState(() => Boolean(gstPreset?.auto && appliesTo(gstPreset, 'Cash')))
+  const [gstRate, setGstRate] = useState(() => String(gstPreset?.value ?? 16))
+  const [gstCustom, setGstCustom] = useState(() => Boolean(gstPreset && !GST_RATES.includes(gstPreset.value)))
+  const [untickedTaxes, setUntickedTaxes] = useState(() => new Set(presets.filter(tax => !tax.auto).map(tax => tax.id)))
+  const [customTaxes, setCustomTaxes] = useState<(BillTax & { id: string })[]>([])
+  const [customForm, setCustomForm] = useState<{ name: string; kind: BillTax['kind']; value: string } | null>(null)
+
+  const bill = payment?.order || order
+  const subtotalCents = payment?.subtotalCents ?? Math.round(bill.total * 100)
+  const discountCents =
+    payment?.discountCents ?? (discountPercent ? Math.round((subtotalCents * discountPercent) / 100) : 0)
+  const taxableCents = Math.max(0, subtotalCents - discountCents)
+  const gstValue = Number(gstRate)
+  const gstValid = gstValue > 0 && gstValue <= 100
+  const gstTax: BillTax | null = gstOn && gstValid ? { name: gstPreset?.name || 'GST', kind: 'percent', value: Math.round(gstValue * 100) / 100 } : null
+  const appliedTaxes: BillTax[] = [
+    ...(gstTax ? [gstTax] : []),
+    ...presets.filter(tax => appliesTo(tax, method) && !untickedTaxes.has(tax.id)),
+    ...customTaxes,
+  ].map(({ name, kind, value }) => ({ name, kind, value }))
+  const taxLines: TaxLine[] = payment
+    ? payment.taxLines ?? (payment.taxCents ? [{ name: 'Tax', kind: 'fixed', value: payment.taxCents / 100, cents: payment.taxCents }] : [])
+    : computeTaxLines(taxableCents, appliedTaxes)
+  const taxCents = payment?.taxCents ?? taxLines.reduce((sum, line) => sum + line.cents, 0)
+  const payableCents = payment?.amountCents ?? taxableCents + taxCents
+
+  function addCustomTax() {
+    if (!customForm) return
+    const value = Number(customForm.value)
+    if (!customForm.name.trim()) return setError('Give the custom tax a name, e.g. Sales tax.')
+    if (!(value > 0) || (customForm.kind === 'percent' && value > 100)) return setError('Enter a valid tax rate or amount.')
+    setError('')
+    setCustomTaxes(prev => [...prev, { id: crypto.randomUUID(), name: customForm.name.trim().slice(0, 40), kind: customForm.kind, value: Math.round(value * 100) / 100 }])
+    setCustomForm(null)
+  }
+
+  // Taxes on this bill as rows with a remove button; the dropdown offers the rest plus "Other tax…".
+  const appliedRows = [
+    ...presets
+      .filter(tax => appliesTo(tax, method) && !untickedTaxes.has(tax.id))
+      .map(tax => ({ key: tax.id, name: tax.name, kind: tax.kind, value: tax.value, remove: () => setUntickedTaxes(prev => new Set(prev).add(tax.id)) })),
+    ...customTaxes.map(tax => ({ key: tax.id, name: tax.name, kind: tax.kind, value: tax.value, remove: () => setCustomTaxes(prev => prev.filter(t => t.id !== tax.id)) })),
+  ]
+  const addablePresets = presets.filter(tax => appliesTo(tax, method) && untickedTaxes.has(tax.id))
+  const otherMethodPresets = presets.filter(tax => !appliesTo(tax, method))
+
+  let change: number | null = null
+  try {
+    change = toCents(received) - payableCents
+  } catch {
+    /* validate on submit */
+  }
+
+  function logDiscountNotification(pct: number, savedAmount: number) {
+    if (pct <= 0) return
+    try {
+      const ws = loadDemoWorkspace().data
+      const custName = bill.customerName || 'Valued Guest'
+      const memId = bill.customerId || 'WALK-IN'
+      const phone = bill.customerPhone || ''
+      const msgText = `Dear ${custName} (${memId}), thank you for dining at ${settings.name}! A ${pct}% Discount (You saved ${money(
+        savedAmount
+      )}) was applied to your bill. Final Paid: ${money(payableCents / 100)}.`
+      const nextMessages = [
+        {
+          id: messageId(),
+          archived: false,
+          values: {
+            memberId: memId,
+            customerName: custName,
+            phone,
+            type: 'Bill Discount Applied',
+            discount: `${pct}%`,
+            text: msgText,
+            sentAt: new Date().toISOString(),
+            sentBy: cashier || 'Cashier',
+          },
+        },
+        ...(ws.records.messages || []),
+      ]
+      const updated = dataSchema.parse({
+        ...ws,
+        records: { ...ws.records, messages: nextMessages },
+      })
+      localStorage.setItem(dataKey, JSON.stringify(updated))
+      void syncWorkspaceToServer(updated)
+      setDiscountMsgSent(msgText)
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  async function pay() {
+    if (busy) return
+    if (gstOn && !gstValid) {
+      setError('Enter a GST rate between 0.01% and 100%, or switch GST off.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const saved = await serviceRequest('orders/' + encodeURIComponent(order.id) + '/pay', {
+        method,
+        received: method === 'Cash' ? received : (payableCents / 100).toFixed(2),
+        discountPercent: discountPercent || undefined,
+        taxes: appliedTaxes,
+      })
+      setPayment(saved)
+      if (discountPercent > 0) {
+        logDiscountNotification(discountPercent, discountCents / 100)
+      }
+      await refreshOrders()
+      onPaid()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Payment could not be confirmed. Reopen the bill before retrying.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Exact amount, rounded up to the next Rs 100 / Rs 500, and common Pakistani notes.
+  const quickCashAmounts = [
+    payableCents / 100,
+    Math.ceil(payableCents / 100 / 100) * 100,
+    Math.ceil(payableCents / 100 / 500) * 500,
+    1000,
+    5000,
+  ].filter((v, idx, arr) => v >= payableCents / 100 && arr.indexOf(v) === idx)
+
+  const receipt =
+    printMode === 'kot' ? (
+      <section className="print-receipt">
+        <h2>KITCHEN ORDER TICKET (KOT)</h2>
+        <p>{settings.name}</p>
+        <h3>{bill.mode === 'Dine-in' ? 'TABLE ' + bill.table : 'TAKEAWAY'}</h3>
+        <p>Order #{bill.id.slice(0, 8).toUpperCase()}</p>
+        {bill.customerName && (
+          <p>
+            Member: {bill.customerName} ({bill.customerId || bill.membershipTier})
+          </p>
+        )}
+        {bill.waiterName && <p>Waiter: {bill.waiterName}</p>}
+        {bill.priority && <p>Priority: {bill.priority}</p>}
+        <p>{new Date(bill.created).toLocaleString('en-US', { timeZone: restaurantTimeZone() })}</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Qty / Dish</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bill.lines.map(line => (
+              <tr key={line.id}>
+                <td>
+                  <strong>{line.qty} ×</strong> {line.name}
+                </td>
+                <td>{(bill.readyItems || []).includes(line.id) || bill.status === 'Ready' ? 'READY' : 'COOK'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {bill.note && <p>NOTE: {bill.note}</p>}
+      </section>
+    ) : (
+      <section className="print-receipt">
+        <h2>{settings.name}</h2>
+        <p>{settings.address}</p>
+        <p>{settings.phone}</p>
+        <h3>{payment ? 'PAID · DEMO' : 'UNPAID BILL'}</h3>
+        <p>Order #{bill.id.slice(0, 8).toUpperCase()}</p>
+        <p>{bill.mode === 'Dine-in' ? 'Table ' + bill.table : 'Takeaway'}</p>
+        {bill.customerName && (
+          <p>
+            Guest: {bill.customerName} ({bill.customerId || bill.membershipTier})
+          </p>
+        )}
+        {bill.waiterName && <p>Served by: {bill.waiterName}</p>}
+        <p>
+          {new Date(payment?.created || bill.created).toLocaleString('en-US', {
+            timeZone: restaurantTimeZone(),
+          })}
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Qty / item</th>
+              <th>Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bill.lines.map(line => (
+              <tr key={line.id}>
+                <td>
+                  {line.qty} × {line.name}
+                </td>
+                <td>{money(line.price * line.qty)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>Subtotal: {money(subtotalCents / 100)}</p>
+        {discountCents > 0 && (
+          <p>
+            Discount ({discountPercent}%): -{money(discountCents / 100)}
+          </p>
+        )}
+        {taxLines.map((line, index) => (
+          <p key={line.name + index}>
+            {taxLabel(line)}: +{money(line.cents / 100)}
+          </p>
+        ))}
+        <h3>Total: {money(payableCents / 100)}</h3>
+        {payment && (
+          <>
+            <p>Method: {payment.method}</p>
+            <p>Reference: {payment.reference}</p>
+            {payment.method === 'Cash' && (
+              <>
+                <p>Cash received: {money(payment.tenderedCents / 100)}</p>
+                <p>Change: {money(payment.changeCents / 100)}</p>
+              </>
+            )}
+            <p>Cashier: {payment.cashier}</p>
+          </>
+        )}
+        <p>Thank you for dining with us.</p>
+      </section>
+    )
+
+  return createPortal(
+    <>
+      <div className="billing-overlay">
+        <section className="billing-dialog" role="dialog" aria-modal="true" aria-label="Bill and payment">
+          <header>
+            <div>
+              <h2>{payment ? 'Payment recorded' : 'Settle table bill'}</h2>
+              <small className="billing-sub">
+                {bill.mode === 'Dine-in' ? 'Table ' + bill.table : 'Takeaway'} · #{bill.id.slice(0, 6).toUpperCase()}
+                {bill.waiterName ? ` · Waiter: ${bill.waiterName}` : ''}
+              </small>
+            </div>
+            <button onClick={onClose} disabled={busy} aria-label="Close bill">
+              ×
+            </button>
+          </header>
+
+          <div className="billing-columns">
+            <div className="bill-left">
+              {bill.customerName && (
+                <div className="bill-member">
+                  <span>
+                    👑 <strong>{bill.customerName}</strong> ({bill.customerId || 'Member'}) · {bill.membershipTier || 'Member'}
+                  </span>
+                  {bill.customerPhone && <small>{bill.customerPhone}</small>}
+                </div>
+              )}
+
+              <div className="bill-summary" aria-label="Bill summary">
+                <div className="bill-row">
+                  <span>Subtotal</span>
+                  <span>{money(subtotalCents / 100)}</span>
+                </div>
+                {discountCents > 0 && (
+                  <div className="bill-row discount">
+                    <span>Discount ({discountPercent}%)</span>
+                    <span>−{money(discountCents / 100)}</span>
+                  </div>
+                )}
+                {taxLines.map((line, index) => (
+                  <div key={line.name + index} className="bill-row">
+                    <span>{taxLabel(line)}</span>
+                    <span>+{money(line.cents / 100)}</span>
+                  </div>
+                ))}
+                <div className="bill-row total">
+                  <span>{payment ? 'Paid' : 'Total to pay'}</span>
+                  <strong>{money(payableCents / 100)}</strong>
+                </div>
+              </div>
+
+              {discountMsgSent && (
+                <div className="bill-note ok">
+                  <span>Discount message ready for the guest.</span>
+                  {bill.customerPhone && (
+                    <a href={buildWhatsAppUrl(bill.customerPhone, discountMsgSent)} target="_blank" rel="noreferrer">
+                      Send on WhatsApp ↗
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {payment ? (
+                <div className="billing-success">
+                  <strong>{payment.method} payment recorded.</strong>
+                  {payment.method === 'Cash' && <p>Return change: {money(payment.changeCents / 100)}</p>}
+                  <p>Receipt #{payment.reference} · Synced to Manager & Admin reports.</p>
+                </div>
+              ) : (
+                <>
+                  <section className="bill-step">
+                    <h3>
+                      <b>1</b> Payment method
+                    </h3>
+                    <div className="billing-methods">
+                      {(['Cash', 'Card', 'Online'] as const).map(value => (
+                        <button
+                          key={value}
+                          disabled={busy}
+                          aria-pressed={method === value}
+                          className={method === value ? 'selected' : ''}
+                          onClick={() => {
+                            setMethod(value)
+                            setError('')
+                          }}
+                        >
+                          {value}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section className="bill-step">
+                    <h3>
+                      <b>2</b> Discount
+                    </h3>
+                    <div className="adj-pills">
+                      {[0, 5, 10, 15, 20].map(pct => (
+                        <button
+                          key={pct}
+                          type="button"
+                          className={discountPercent === pct ? 'active' : ''}
+                          onClick={() => {
+                            if (pct === 0) {
+                              setDiscountPercent(0)
+                              setPendingDiscountPct(null)
+                            } else {
+                              setPendingDiscountPct(pct)
+                            }
+                          }}
+                        >
+                          {pct === 0 ? 'None' : pct + '%'}
+                        </button>
+                      ))}
+                    </div>
+                    {pendingDiscountPct !== null && pendingDiscountPct > 0 && (
+                      <div className="bill-confirm">
+                        <strong>
+                          Give {pendingDiscountPct}% discount (−{money(Math.round((subtotalCents * pendingDiscountPct) / 100) / 100)})?
+                        </strong>
+                        <div>
+                          <button
+                            type="button"
+                            className="yes"
+                            onClick={() => {
+                              const pct = pendingDiscountPct
+                              setDiscountPercent(pct)
+                              setPendingDiscountPct(null)
+                              logDiscountNotification(pct, Math.round((subtotalCents * pct) / 100) / 100)
+                            }}
+                          >
+                            Yes, give discount
+                          </button>
+                          <button
+                            type="button"
+                            className="no"
+                            onClick={() => {
+                              setDiscountPercent(0)
+                              setPendingDiscountPct(null)
+                            }}
+                          >
+                            No
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="bill-step">
+                    <h3>
+                      <b>3</b> GST
+                      {gstTax && <span className="bill-step-amount">+{money((computeTaxLines(taxableCents, [gstTax])[0]?.cents || 0) / 100)}</span>}
+                    </h3>
+                    <div className="gst-toggle">
+                      <button type="button" className={!gstOn ? 'active' : ''} disabled={busy} onClick={() => setGstOn(false)}>
+                        No GST
+                      </button>
+                      <button type="button" className={gstOn ? 'active' : ''} disabled={busy} onClick={() => setGstOn(true)}>
+                        Add GST
+                      </button>
+                    </div>
+                    {gstOn && (
+                      <>
+                        <div className="adj-pills">
+                          {GST_RATES.map(rate => (
+                            <button
+                              key={rate}
+                              type="button"
+                              className={!gstCustom && gstValue === rate ? 'active' : ''}
+                              onClick={() => {
+                                setGstCustom(false)
+                                setGstRate(String(rate))
+                              }}
+                            >
+                              {rate}%
+                            </button>
+                          ))}
+                          <button type="button" className={gstCustom ? 'active' : ''} onClick={() => setGstCustom(true)}>
+                            Custom %
+                          </button>
+                        </div>
+                        {gstCustom && (
+                          <label className="gst-custom">
+                            GST rate (%)
+                            <input
+                              autoFocus
+                              type="number"
+                              min="0.01"
+                              max="100"
+                              step="0.01"
+                              inputMode="decimal"
+                              value={gstRate}
+                              onChange={e => setGstRate(e.target.value)}
+                              className={gstValid ? '' : 'invalid'}
+                              placeholder="e.g. 16.5"
+                            />
+                          </label>
+                        )}
+                      </>
+                    )}
+                  </section>
+
+                  <section className="bill-step">
+                    <h3>
+                      <b>4</b> Other taxes
+                    </h3>
+                    {appliedRows.length === 0 && <p className="bill-muted">No other tax on this bill.</p>}
+                    {appliedRows.map(row => (
+                      <div key={row.key} className="bill-tax-row">
+                        <span>{taxLabel(row)}</span>
+                        <b>+{money((computeTaxLines(taxableCents, [row])[0]?.cents || 0) / 100)}</b>
+                        <button type="button" aria-label={'Remove ' + row.name} disabled={busy} onClick={row.remove}>
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    {customForm ? (
+                      <div className="bill-other-tax">
+                        <label>
+                          Tax name
+                          <input
+                            autoFocus
+                            maxLength={40}
+                            value={customForm.name}
+                            onChange={e => setCustomForm({ ...customForm, name: e.target.value })}
+                            placeholder="e.g. Service charge, Sales tax"
+                          />
+                        </label>
+                        <label>
+                          Type
+                          <select value={customForm.kind} onChange={e => setCustomForm({ ...customForm, kind: e.target.value as BillTax['kind'] })}>
+                            <option value="percent">% of bill</option>
+                            <option value="fixed">Fixed Rs</option>
+                          </select>
+                        </label>
+                        <label>
+                          {customForm.kind === 'percent' ? 'Rate %' : 'Amount Rs'}
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            inputMode="decimal"
+                            value={customForm.value}
+                            onChange={e => setCustomForm({ ...customForm, value: e.target.value })}
+                            placeholder={customForm.kind === 'percent' ? 'e.g. 17' : 'e.g. 100'}
+                          />
+                        </label>
+                        <div className="bill-other-actions">
+                          <button type="button" className="add" onClick={addCustomTax}>
+                            Add tax
+                          </button>
+                          <button type="button" onClick={() => setCustomForm(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="bill-other-buttons">
+                        {addablePresets.length > 0 && (
+                          <select
+                            className="bill-add-tax"
+                            value=""
+                            disabled={busy}
+                            aria-label="Add a saved tax"
+                            onChange={e => {
+                              const value = e.target.value
+                              if (value)
+                                setUntickedTaxes(prev => {
+                                  const next = new Set(prev)
+                                  next.delete(value)
+                                  return next
+                                })
+                            }}
+                          >
+                            <option value="">+ Add a saved tax…</option>
+                            {addablePresets.map(tax => (
+                              <option key={tax.id} value={tax.id}>
+                                {taxLabel(tax)}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button type="button" className="bill-add-other" disabled={busy || customTaxes.length >= 4} onClick={() => setCustomForm({ name: '', kind: 'percent', value: '' })}>
+                          + Other tax (type name and rate)
+                        </button>
+                      </div>
+                    )}
+                    {otherMethodPresets.length > 0 && (
+                      <p className="bill-muted">
+                        Not for {method}: {otherMethodPresets.map(tax => `${taxLabel(tax)} — ${tax.methods.join('/')} only`).join(', ')}
+                      </p>
+                    )}
+                  </section>
+
+                  <section className="bill-step">
+                    <h3>
+                      <b>5</b> {method === 'Cash' ? 'Cash received' : 'Confirm ' + method}
+                    </h3>
+                    {method === 'Cash' ? (
+                      <div className="billing-cash-box">
+                        <label className="billing-input">
+                          <input
+                            autoFocus
+                            inputMode="decimal"
+                            value={received}
+                            placeholder={(payableCents / 100).toFixed(2)}
+                            onChange={e => setReceived(e.target.value)}
+                            disabled={busy}
+                            aria-label="Cash received"
+                          />
+                          <span>Change to return: {change === null ? '—' : change < 0 ? 'Not enough cash' : money(change / 100)}</span>
+                        </label>
+                        <div className="quick-cash-pills">
+                          {quickCashAmounts.map(amt => (
+                            <button key={amt} type="button" onClick={() => setReceived(amt.toFixed(2))} disabled={busy}>
+                              {amt === payableCents / 100 ? `Exact (${money(amt)})` : money(amt)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="billing-simulator">
+                        <p>Demo mode: no real card or bank is charged.</p>
+                        <button disabled={busy} onClick={() => setError('Demo declined. No payment saved. Try approval or another method.')}>
+                          Simulate decline
+                        </button>
+                      </div>
+                    )}
+                    {error && (
+                      <p role="alert" className="billing-error">
+                        {error}
+                      </p>
+                    )}
+                    <button className="billing-pay" disabled={busy} onClick={() => void pay()}>
+                      {busy ? 'Recording…' : `${method === 'Cash' ? 'Record cash' : 'Confirm ' + method} · ${money(payableCents / 100)}`}
+                    </button>
+                  </section>
+                </>
+              )}
+
+              <div className="billing-print-actions">
+                <button
+                  type="button"
+                  className="billing-print"
+                  onClick={() => {
+                    setPrintMode('receipt')
+                    setTimeout(() => window.print(), 50)
+                  }}
+                >
+                  {payment ? 'Print 80mm Customer Receipt' : 'Print 80mm Unpaid Bill'}
+                </button>
+                <button
+                  type="button"
+                  className="billing-print kot-print-btn"
+                  onClick={() => {
+                    setPrintMode('kot')
+                    setTimeout(() => window.print(), 50)
+                  }}
+                >
+                  Print Kitchen Ticket (KOT)
+                </button>
+              </div>
+              <p className="billing-hint">Choose your thermal printer or Save as PDF. Designed for an 80 mm receipt.</p>
+            </div>
+            <div className="receipt-preview">
+              <div className="receipt-preview-tabs">
+                <button
+                  type="button"
+                  className={printMode === 'receipt' ? 'active' : ''}
+                  onClick={() => setPrintMode('receipt')}
+                >
+                  Customer Bill
+                </button>
+                <button
+                  type="button"
+                  className={printMode === 'kot' ? 'active' : ''}
+                  onClick={() => setPrintMode('kot')}
+                >
+                  Kitchen KOT
+                </button>
+              </div>
+              {receipt}
+            </div>
+          </div>
+        </section>
+      </div>
+      <div className="billing-print-only">{receipt}</div>
+    </>,
+    document.body
+  )
+}

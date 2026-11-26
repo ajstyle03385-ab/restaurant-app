@@ -1,0 +1,363 @@
+.kitchen-display{min-height:100vh;background:#f7f3f4;color:#3c2730}
+.kitchen-header{margin:0;padding:20px 32px;height:auto;background:#66192f;color:#fff;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:18px;border:0}
+.kitchen-brand{display:flex;align-items:center;gap:15px}
+.kitchen-brand h1{font-size:23px;font-weight:650;letter-spacing:-.5px}
+.kitchen-brand p{font-size:9px;letter-spacing:1.8px;color:#dfb4c4;margin-top:5px}
+.kitchen-clock{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:#eccfda}
+.kitchen-header>a,.waiter-header-links a{color:white;text-decoration:none;border:1px solid #ffffff40;border-radius:6px;padding:9px 14px;font-size:12px;background:#ffffff12}
+.waiter-header-links{display:flex;gap:10px}
+.waiter-tab-switcher{display:flex;gap:6px;background:#481020;padding:5px;border-radius:8px;border:1px solid #ffffff24}
+.waiter-tab-switcher button{display:inline-flex;align-items:center;gap:7px;border:0;background:transparent;color:#e5c4d0;padding:9px 14px;border-radius:6px;font-size:12px;font-weight:600}
+.waiter-tab-switcher button.active{background:#fff;color:#66192f;box-shadow:0 2px 8px #00000029}
+
+.kitchen-main{margin:0;width:100%;padding:0 32px 40px}
+.kitchen-local{padding:13px 0;border-bottom:1px solid #e4d5dc;color:#805c6d;font-size:12px;line-height:1.7}
+.kitchen-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 0}
+.kitchen-heading>div>p{font-size:9px;letter-spacing:2px;color:#9a6a7e;margin-bottom:9px;font-weight:700}
+.kitchen-heading h2{font-size:22px;letter-spacing:-.5px;font-weight:600}
+.kitchen-counters{display:flex;gap:12px;font-size:11px;color:#997585;flex-wrap:wrap}
+.kitchen-counters span{display:flex;align-items:center;gap:8px;background:#fff;padding:7px 13px;border-radius:8px;border:1px solid #e5d5dd}
+.kitchen-counters strong{font-size:24px;color:#762844;font-weight:650}
+
+.kitchen-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.kitchen-toolbar>label{display:flex;align-items:center;gap:8px;margin-right:auto;background:white;border:1px solid #e2d1d9;padding:11px 13px;border-radius:6px;color:#a18593;min-width:280px}
+.kitchen-toolbar input{border:0;background:none;min-width:0;width:100%;font-size:12px}
+.kitchen-toolbar select,.kitchen-toolbar button{display:inline-flex;align-items:center;gap:8px;border:1px solid #dfcad4;background:white;padding:10px 13px;border-radius:6px;font-size:12px;color:#7c4c62;font-weight:500}
+.waiter-toolbar-actions{display:flex;gap:10px;align-items:center}
+.kitchen-toolbar .primary-action-pill{background:#751e3b;color:#fff;border-color:#751e3b;font-weight:600}
+
+.kitchen-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;align-items:start}
+.kitchen-columns.waiter-four-cols{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.column-heading{display:flex;justify-content:space-between;align-items:center;border-top:3px solid #942e4f;padding:16px 0 10px}
+.column-heading h2{font-size:16px;font-weight:650}
+.column-heading>span{background:#ebdbe3;color:#7f3a58;padding:4px 9px;border-radius:20px;font-size:11px;font-weight:600}
+.state-preparing .column-heading{border-color:#bb853c}
+.state-ready .column-heading{border-color:#2e8555}
+.state-completed .column-heading{border-color:#5b6778}
+.column-description{font-size:11px;color:#997989;margin-bottom:16px}
+
+.kitchen-ticket{background:white;border:1px solid #e4d5dd;border-radius:10px;margin-bottom:16px;padding:18px;box-shadow:0 4px 15px #5d243908}
+.kitchen-ticket.overdue{border-color:#cf9680;background:#fffdfa}
+.kitchen-ticket.priority-ticket{border-left:4px solid #dc2626}
+.kitchen-ticket-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#8f6d7d;font-weight:600}
+.ticket-age{display:inline-flex;align-items:center;gap:5px;background:#f8eff3;padding:5px 8px;border-radius:5px;font-size:10px}
+.overdue .ticket-age{background:#ffeddf;color:#a56227;font-weight:700}
+.ticket-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 6px}
+.kitchen-ticket h3{font-size:21px;letter-spacing:-.5px;margin:0}
+.priority-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:4px 8px;border-radius:20px;text-transform:uppercase;letter-spacing:.5px}
+.priority-rush{background:#fee2e2;color:#b91c1c}
+.priority-vip{background:#fef3c7;color:#92400e}
+.ticket-guests-meta{font-size:11px;color:#8e6f7f;margin-bottom:8px}
+.ticket-type{font-size:11px;color:#9a7b8a;line-height:1.5}
+
+.kitchen-ticket ul{list-style:none;padding:0;margin:16px 0}
+.kitchen-ticket li{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:14px;line-height:1.4;padding:6px 8px;border-radius:6px;background:#fcf9fa}
+.kitchen-ticket li b{font-size:12px;background:#f2e2ea;padding:3px 7px;border-radius:4px;color:#7a3452;flex-shrink:0}
+.kds-item-interactive{cursor:pointer;border:1px dashed transparent;transition:all .12s}
+.kds-item-interactive:hover{background:#f5ebf0;border-color:#d4b5c4}
+.kds-item-checked,.item-ready-check{background:#eef8f1 !important;color:#2f6846}
+.kds-item-checked span{text-decoration:line-through;opacity:.8}
+.kds-checkbox{display:inline-flex;color:#2f6846}
+.item-check-icon{margin-left:auto;color:#2e8555}
+
+.prep-progress-bar{position:relative;height:22px;background:#f3e8ee;border-radius:6px;overflow:hidden;margin:12px 0;display:flex;align-items:center;justify-content:center}
+.prep-progress-fill{position:absolute;inset:0 auto 0 0;background:#b9ebd0;transition:width .25s ease}
+.prep-progress-bar span{position:relative;z-index:1;font-size:10px;font-weight:700;color:#2c523d}
+
+.kitchen-note{background:#fff6e9;border-left:3px solid #d7ad72;padding:10px 12px;margin:14px 0;border-radius:0 6px 6px 0}
+.kitchen-note strong{font-size:8px;letter-spacing:1px;color:#a07b4b}
+.kitchen-note p{font-size:12px;color:#866335;line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
+
+.waiter-ticket-actions{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.ticket-action{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:#751e3b;color:white;padding:12px 14px;border-radius:7px;font-size:12px;font-weight:600;min-height:42px}
+.ticket-action:hover:not(:disabled){background:#5b142c}
+.state-preparing .ticket-action{background:#a57232}
+.state-ready .ticket-action{background:#247346}
+.waiter-bill-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:10px 12px;border-radius:7px;border:1px solid #d6b88c;background:#fff8eb;color:#8c5811;font-size:11px;font-weight:600}
+.waiter-bill-btn.requested{background:#1e6f43;color:#fff;border-color:#1e6f43}
+.waiter-secondary-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:9px 12px;border-radius:7px;border:1px solid #dfcad4;background:#fff;color:#6f324b;font-size:11px;font-weight:600}
+.waiter-secondary-btn:hover{background:#f9f1f5}
+
+.ticket-complete{display:flex;align-items:center;gap:8px;color:#3d7350;font-size:12px;font-weight:600;border-top:1px solid #eee;padding-top:12px}
+.kitchen-empty{border:1px dashed #d9c4cf;border-radius:8px;text-align:center;padding:38px 16px;color:#b391a2}
+.kitchen-empty h3{font-size:14px;color:#8c667a;margin:12px 0 6px}
+.kitchen-empty p{font-size:11px;line-height:1.6}
+.kitchen-error{background:#ffeded;color:#a8394d;padding:14px;font-size:12px;margin-bottom:16px;border-radius:6px;border:1px solid #f3c2cb}
+.kitchen-notice{display:flex;align-items:center;justify-content:space-between;background:#e8f4ec;color:#28613e;padding:12px 16px;margin-bottom:18px;font-size:12px;font-weight:600;border-radius:7px;border:1px solid #b9dfc6}
+.kitchen-notice.ready-pulse-banner{background:#185c37;color:#fff;border-color:#124629;box-shadow:0 6px 18px #185c3733}
+.kitchen-notice button{border:0;background:none;color:inherit;font-size:20px}
+
+/* Waiter Floor Section */
+.waiter-floor-section{background:#fff;border:1px solid #e4d5dd;border-radius:12px;padding:24px;margin-bottom:24px}
+.waiter-floor-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;margin-bottom:20px}
+.waiter-floor-header h2{font-size:20px;font-weight:650}
+.waiter-floor-header p{font-size:12px;color:#8d6f7e;margin-top:4px}
+.waiter-floor-legend{display:flex;gap:10px;flex-wrap:wrap}
+.legend-pill{font-size:11px;padding:5px 10px;border-radius:20px;font-weight:600}
+.legend-pill.free{background:#eef8f1;color:#246b40}
+.legend-pill.cooking{background:#fff4df;color:#996515}
+.legend-pill.ready{background:#185c37;color:#fff}
+.legend-pill.served{background:#f4e8ee;color:#73233f}
+
+.waiter-floor-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.waiter-table-card{border:1px solid #e2d2da;border-radius:10px;padding:16px;background:#fcfafb;display:flex;flex-direction:column;gap:8px}
+.waiter-table-card.table-free{border-top:4px solid #38a169}
+.waiter-table-card.table-cooking{border-top:4px solid #d97706;background:#fffdf9}
+.waiter-table-card.table-ready{border:2px solid #185c37;background:#f0fbf4;box-shadow:0 6px 18px #185c371c}
+.waiter-table-card.table-served{border-top:4px solid #751e3b;background:#fdf8fa}
+.waiter-table-top{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#8f7280;text-transform:uppercase;letter-spacing:.6px}
+.seat-badge{display:inline-flex;align-items:center;gap:4px;background:#f0e5eb;padding:3px 7px;border-radius:12px;color:#6c3047;font-weight:600}
+.waiter-table-card h3{font-size:22px;margin:2px 0}
+.waiter-table-status{font-size:11px;font-weight:600;color:#5e3c4c}
+.waiter-table-amount{font-size:12px;color:#751e3b}
+.waiter-table-actions{display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:8px}
+
+/* Waiter Built-in Tablet Order Pad */
+.waiter-order-pad{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start}
+.waiter-pad-menu{background:#fff;border:1px solid #e4d5dd;border-radius:12px;padding:20px}
+.waiter-order-meta-bar{display:flex;flex-wrap:wrap;gap:16px;padding-bottom:16px;border-bottom:1px solid #eee2e8;margin-bottom:16px}
+.meta-group{display:flex;flex-direction:column;gap:6px}
+.meta-group label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#8c6879}
+.meta-group select{padding:8px 12px;border:1px solid #decad4;border-radius:6px;font-size:12px;background:#fff;color:#4a2535;font-weight:600}
+.pill-toggle-group{display:flex;background:#f5ecf0;padding:3px;border-radius:7px;gap:4px}
+.pill-toggle-group button{border:0;background:transparent;padding:6px 12px;border-radius:5px;font-size:11px;font-weight:600;color:#7d5668;display:inline-flex;align-items:center;gap:4px}
+.pill-toggle-group button.active{background:#751e3b;color:#fff}
+.guest-stepper{display:inline-flex;align-items:center;border:1px solid #decad4;border-radius:6px;background:#fff}
+.guest-stepper button{border:0;background:none;padding:6px 11px;font-weight:700;color:#751e3b}
+.guest-stepper span{padding:0 10px;font-size:12px;font-weight:700}
+
+.append-banner{display:flex;justify-content:space-between;align-items:center;gap:14px;background:#fff6e8;border:1px solid #e8c796;padding:12px 16px;border-radius:8px;margin-bottom:16px}
+.append-banner strong{font-size:13px;color:#7c4a0d}
+.append-banner p{font-size:11px;color:#996520;margin-top:3px}
+.append-banner button{border:1px solid #c99755;background:#fff;color:#7c4a0d;padding:7px 11px;border-radius:6px;font-size:11px;font-weight:600}
+
+.waiter-search-and-cats{display:flex;flex-direction:column;gap:12px;margin-bottom:18px}
+.waiter-search-box{display:flex;align-items:center;gap:8px;border:1px solid #decad4;border-radius:8px;padding:9px 12px;background:#fcf9fa}
+.waiter-search-box input{border:0;background:none;width:100%;font-size:12px;outline:none}
+.waiter-cat-pills{display:flex;gap:7px;flex-wrap:wrap}
+.waiter-cat-pills button{border:1px solid #e4d4dc;background:#fff;padding:7px 12px;border-radius:20px;font-size:11px;color:#785364;font-weight:600}
+.waiter-cat-pills button.active{background:#751e3b;color:#fff;border-color:#751e3b}
+
+.waiter-menu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.waiter-dish-card{display:flex;flex-direction:column;text-align:left;padding:14px;border:1px solid #e6d8e0;border-radius:10px;background:#fff;transition:all .12s}
+.waiter-dish-card:hover{border-color:#9e4765;transform:translateY(-2px);box-shadow:0 6px 14px #5e183112}
+.waiter-dish-card.in-cart{border:2px solid #751e3b;background:#fdf8fa}
+.waiter-dish-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.dish-cat-tag{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:#946b7d;background:#f4eaf0;padding:3px 7px;border-radius:4px}
+.dish-qty-badge{background:#751e3b;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:12px}
+.waiter-dish-card strong{font-size:13px;color:#381d29}
+.waiter-dish-card small{font-size:10px;color:#8e7280;margin:5px 0 12px;line-height:1.4}
+.waiter-dish-bottom{display:flex;justify-content:space-between;align-items:center;margin-top:auto}
+.dish-price{font-size:13px;font-weight:700;color:#751e3b}
+.dish-add-btn{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#751e3b;background:#f5e9ef;padding:5px 9px;border-radius:6px}
+
+.waiter-pad-cart{background:#fff;border:1px solid #e4d5dd;border-radius:12px;padding:20px;position:sticky;top:64px}
+.waiter-cart-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid #eee2e8}
+.waiter-cart-head h3{font-size:17px;margin:0}
+.waiter-cart-head small{font-size:11px;color:#8f6e7e;margin-top:3px}
+.waiter-cart-items{max-height:280px;overflow-y:auto;margin:12px 0}
+.waiter-cart-empty{text-align:center;padding:32px 12px;color:#a68897;font-size:12px}
+.waiter-cart-empty p{margin-top:8px}
+.waiter-cart-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f4eaf0;font-size:12px}
+.waiter-cart-line small{font-size:10px;color:#947685}
+.waiter-line-controls{display:flex;align-items:center;gap:7px}
+.waiter-line-controls button{width:24px;height:24px;border:1px solid #dfcad4;background:#fff;border-radius:5px;display:grid;place-items:center}
+.waiter-line-controls .remove-line-btn{border:0;color:#a83853}
+
+.waiter-modifiers-box{border-top:1px dashed #e2d1da;padding-top:12px;margin-top:10px}
+.waiter-modifiers-box label{font-size:10px;font-weight:700;text-transform:uppercase;color:#876475;display:block;margin-bottom:8px}
+.modifier-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.modifier-chips button{border:1px solid #e2d1da;background:#faf5f8;color:#6e364d;font-size:10px;padding:4px 8px;border-radius:14px}
+.modifier-chips button:hover{background:#ebdce4}
+.waiter-modifiers-box textarea{width:100%;min-height:54px;border:1px solid #dfcad4;border-radius:6px;padding:8px;font-size:11px;resize:vertical}
+
+.waiter-cart-footer{border-top:1px solid #eee2e8;padding-top:14px;margin-top:14px}
+.waiter-cart-discount-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#166534;background:#e8f6ee;padding:7px 10px;border-radius:6px;margin-bottom:8px;font-weight:700}
+.waiter-cart-total{display:flex;justify-content:space-between;align-items:center;font-size:16px;margin-bottom:12px}
+.send-kot-btn{font-size:13px;padding:14px 16px}
+.cart-member-strip{background:#f9eef3;border:1px solid #dfb8ca;border-radius:8px;padding:9px 12px;margin-top:10px;color:#591429}
+.cart-member-strip strong{display:block;font-size:12px}
+.cart-member-strip small{font-size:10px;color:#7d475d;margin-top:2px}
+.ticket-member-tag{background:#f8ecf1;border:1px solid #e2c5d3;color:#681a32;padding:5px 9px;border-radius:6px;font-size:11px;margin:6px 0}
+.whatsapp-instant-pill{display:inline-flex;align-items:center;gap:5px;background:#15803d;color:#fff;padding:5px 10px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:700}
+
+/* Waiter Customer Lookup & Past Order Intelligence */
+.waiter-customer-lookup-box{background:#fcf8fa;border:1.5px solid #dec4d0;border-radius:11px;padding:15px 16px;margin-bottom:16px}
+.lookup-box-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.lookup-title{display:flex;align-items:center;gap:8px;color:#681a32;font-size:13px}
+.lookup-header-btns{display:flex;gap:8px}
+.lookup-new-btn{display:inline-flex;align-items:center;gap:5px;background:#681a32;color:#fff;border:0;padding:6px 11px;border-radius:6px;font-size:11px;font-weight:600}
+.lookup-clear-btn{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #d7beca;color:#78455b;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:600}
+.lookup-search-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lookup-input-wrap{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #dbC3ce;border-radius:7px;padding:8px 11px;flex:1;min-width:240px}
+.lookup-input-wrap input{border:0;background:none;width:100%;font-size:12px;outline:none}
+.lookup-quick-pills{display:flex;gap:6px;flex-wrap:wrap}
+.member-select-pill{border:1px solid #dcc4cf;background:#fff;color:#591429;padding:6px 10px;border-radius:20px;font-size:11px;font-weight:500}
+.member-select-pill.selected{background:#681a32;color:#fff;border-color:#681a32;font-weight:700}
+
+.selected-member-intelligence{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;background:#fff;border:1px solid #dfd0d8;border-left:4px solid #681a32;border-radius:9px;padding:13px 15px;margin-top:12px}
+.intel-badges{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.crm-id-badge{background:#591429;color:#fff;padding:2px 8px;border-radius:5px;font-size:10px;font-weight:700;letter-spacing:.5px}
+.crm-tier-badge{background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:5px;font-size:10px;font-weight:700}
+.crm-bday-tag{background:#fce7f3;color:#9d174d;padding:2px 8px;border-radius:5px;font-size:10px;font-weight:700}
+.crm-points-pill{background:#eef8f2;color:#166534;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:700}
+.intel-left h4{font-size:14px;margin:4px 0;color:#341724}
+.intel-left h4 small{display:inline;font-size:11px;color:#876475;font-weight:500}
+.intel-pref{font-size:11px;color:#6e3b52;background:#faf3f7;padding:5px 8px;border-radius:5px;margin:6px 0}
+.intel-msg-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+
+.intel-right-history{background:#fbf7f9;border:1px solid #eadce3;border-radius:8px;padding:10px 12px}
+.intel-history-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:11px;color:#591429}
+.crm-repeat-btn{display:inline-flex;align-items:center;gap:4px;background:#166534;color:#fff;border:0;padding:5px 9px;border-radius:6px;font-size:10px;font-weight:700}
+.intel-past-order-item{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;padding:5px 0;border-top:1px dashed #e2d1da;color:#4a2636}
+
+/* Waiter Dedicated Members & CRM Tab */
+.waiter-crm-hub{display:flex;flex-direction:column;gap:18px}
+.crm-birthday-banner{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(135deg,#fff7ed,#fce7f3);border:1.5px solid #f472b6;border-radius:12px;padding:16px 20px}
+.crm-bday-left{display:flex;align-items:center;gap:14px}
+.crm-bday-icon{width:44px;height:44px;border-radius:10px;background:#be185d;color:#fff;display:grid;place-items:center;flex-shrink:0}
+.crm-bday-left strong{display:block;font-size:15px;color:#831843}
+.crm-bday-left p{font-size:12px;color:#9d174d;margin-top:3px}
+.crm-bday-actions{display:flex;flex-direction:column;gap:6px}
+.crm-bday-pill{display:flex;align-items:center;gap:10px;background:#fff;padding:6px 10px;border-radius:8px;border:1px solid #f9a8d4;font-size:11px}
+.crm-bday-pill button{display:inline-flex;align-items:center;gap:5px;background:#be185d;color:#fff;border:0;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:700}
+
+.crm-hub-top{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.crm-lookup-input{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid #dcc4cf;border-radius:8px;padding:11px 14px;flex:1;min-width:280px}
+.crm-lookup-input input{border:0;background:none;width:100%;font-size:13px;outline:none}
+.crm-hub-top .primary-action-pill{display:inline-flex;align-items:center;gap:7px;background:#681a32;color:#fff;border:0;padding:11px 16px;border-radius:8px;font-size:12px;font-weight:700}
+
+.waiter-member-form{background:#fff;border:1px solid #d9bfcc;border-top:3px solid #681a32;border-radius:11px;padding:18px}
+.waiter-member-form.compact{margin-top:12px;padding:14px}
+.member-form-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.member-form-head h3{font-size:16px;color:#341724}
+.member-form-head p{font-size:11px;color:#8a6879;margin-top:3px}
+.next-id-preview{background:#f5e8ef;color:#681a32;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:700}
+.member-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.member-form-grid label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600;color:#693c51}
+.member-form-grid input,.member-form-grid select{padding:9px 11px;border:1px solid #dbC3ce;border-radius:6px;font-size:12px;background:#fff}
+.member-form-actions{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+/* Two-step member form: 1 customer fills details, 2 staff pick the membership */
+.member-steps{display:flex;gap:8px;list-style:none;margin:0 0 14px;padding:0}
+.member-steps li{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:#f6eef2;color:#8a6879;font-size:11px;font-weight:700}
+.member-steps li b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#cbb0be;color:#fff;font-size:11px;flex-shrink:0}
+.member-steps li.active{background:#681a32;color:#fff}
+.member-steps li.active b{background:#fff;color:#681a32}
+.member-steps li.done{background:#eef8f2;color:#166534}
+.member-steps li.done b{background:#16a34a}
+.member-summary{display:flex;flex-wrap:wrap;gap:6px 18px;background:#fbf7f9;border:1px solid #eadce3;border-radius:8px;padding:10px 12px;font-size:12px;color:#4a2636;margin-bottom:12px}
+.member-summary b{color:#8a6879;font-weight:600;margin-right:4px}
+.member-tier-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.member-tier-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:12px;border:1.5px solid #dbc3ce;border-radius:10px;background:#fff;color:#341724;cursor:pointer}
+.member-tier-card strong{font-size:13px}
+.member-tier-card span{font-size:11px;color:#8a6879}
+.member-tier-card.selected{border-color:#681a32;background:#fbeef3;box-shadow:0 0 0 2px #681a3233}
+.member-step-btn{display:inline-flex;align-items:center;gap:7px;background:#681a32;color:#fff;border:1px solid #681a32;padding:11px 20px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer}
+.member-step-btn:disabled{opacity:.5;cursor:not-allowed}
+.member-step-btn.ghost{background:#fff;color:#681a32;border-color:#d9bfcc}
+
+.crm-hub-columns{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:20px;align-items:start}
+.crm-members-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.crm-member-card{background:#fff;border:1px solid #e3d2db;border-radius:11px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.crm-member-card.bday-highlight{border-color:#f472b6;background:#fffbfd}
+.crm-card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.crm-card-top>div{display:flex;gap:6px;flex-wrap:wrap}
+.crm-card-main h3{font-size:18px;color:#321723;margin-bottom:5px}
+.crm-meta-row{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#7e5b6c}
+.crm-meta-row span{display:inline-flex;align-items:center;gap:4px}
+.crm-pref-note{font-size:11px;background:#faf3f7;color:#633449;padding:7px 10px;border-radius:6px;margin-top:8px}
+
+.crm-past-orders{background:#fcf9fb;border:1px solid #ece0e6;border-radius:8px;padding:10px 12px}
+.crm-past-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:11px;color:#591429}
+.crm-past-head strong{display:inline-flex;align-items:center;gap:5px}
+.crm-past-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:6px 0;border-top:1px dashed #e2d1da;font-size:11px}
+.crm-past-row p{font-size:11px;color:#6e4b5c;margin-top:2px}
+.crm-no-orders{font-size:11px;color:#997a89}
+.crm-past-head{gap:8px;flex-wrap:wrap}
+.crm-past-list.all{max-height:260px;overflow-y:auto;padding-right:4px}
+.crm-show-all{margin-top:8px;background:none;border:0;padding:0;color:#681a32;font-size:11px;font-weight:700;text-decoration:underline;cursor:pointer}
+
+.crm-card-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.crm-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid #d9c2ce;background:#fff;color:#591429}
+.crm-btn.primary{background:#681a32;color:#fff;border-color:#681a32}
+.crm-btn.bday{background:#fdf2f8;color:#9d174d;border-color:#f9a8d4}
+.crm-btn.disc{background:#effdf5;color:#166534;border-color:#95cfa9}
+
+.crm-messages-outbox{background:#fff;border:1px solid #e2d1da;border-top:3px solid #681a32;border-radius:11px;padding:16px}
+.crm-outbox-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:12px;border-bottom:1px solid #eee2e8;margin-bottom:12px}
+.crm-outbox-head h3{font-size:15px;color:#321723}
+.crm-outbox-head p{font-size:10px;color:#8c6b7c;margin-top:2px}
+.crm-outbox-head span{background:#f3e6ed;color:#681a32;padding:3px 8px;border-radius:99px;font-size:10px;font-weight:700}
+.crm-outbox-list{display:flex;flex-direction:column;gap:10px;max-height:560px;overflow-y:auto}
+.crm-msg-item{background:#fcf9fb;border:1px solid #ebe0e6;border-radius:8px;padding:10px 12px;font-size:11px}
+.crm-msg-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.crm-msg-type{font-size:10px;font-weight:700;color:#681a32;text-transform:uppercase}
+.crm-msg-disc{background:#dcfce7;color:#166534;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:700}
+.crm-msg-item strong{display:block;color:#321723}
+.crm-msg-item small{font-size:10px;color:#8e6d7d}
+.crm-msg-item p{font-size:11px;color:#4e2c3c;margin:6px 0;line-height:1.45;background:#fff;padding:7px;border-radius:5px;border:1px solid #eee2e8}
+.crm-msg-foot{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#937282}
+.crm-msg-foot a{color:#15803d;font-weight:700;text-decoration:none}
+
+.discount-allow-prompt-banner{background:linear-gradient(135deg,#fffbeb,#fef3c7);border:2px solid #f59e0b;border-radius:11px;padding:15px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:0 10px 24px -10px rgba(245,158,11,.35)}
+.discount-allow-left{display:flex;align-items:center;gap:14px;flex:1;min-width:260px}
+.discount-allow-icon{width:44px;height:44px;border-radius:10px;background:#d97706;color:#fff;display:grid;place-items:center;flex-shrink:0}
+.discount-allow-left strong{font-size:15px;color:#78350f;display:block}
+.discount-allow-left p{font-size:12px;color:#92400e;margin-top:3px;line-height:1.4}
+.discount-allow-actions{display:flex;gap:10px;flex-wrap:wrap}
+.discount-allow-btn{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid transparent}
+.discount-allow-btn.approve{background:#15803d;color:#fff;border-color:#15803d;box-shadow:0 4px 10px rgba(21,128,61,.25)}
+.discount-allow-btn.approve:hover{background:#166534}
+.discount-allow-btn.deny{background:#fff;color:#991b1b;border-color:#fca5a5}
+.discount-allow-btn.deny:hover{background:#fef2f2}
+
+.kitchen-columns.history{display:block}
+.history .kitchen-tickets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start}
+.kitchen-footer{display:flex;justify-content:space-between;font-size:10px;letter-spacing:0;color:#a28393;border-top:1px solid #dfcdd6;margin-top:35px;padding:20px 0}
+
+@media(max-width:1200px){
+  .kitchen-columns.waiter-four-cols,.crm-members-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .waiter-floor-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .waiter-order-pad,.crm-hub-columns,.selected-member-intelligence{grid-template-columns:1fr}
+  .waiter-pad-cart{position:static}
+}
+@media(max-width:850px){
+  .kitchen-columns,.kitchen-columns.waiter-four-cols,.waiter-floor-grid,.waiter-menu-grid,.crm-members-list,.member-form-grid{grid-template-columns:1fr}
+  .member-tier-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kitchen-main{padding:0 18px 30px}
+  .kitchen-header{padding:18px}
+}
+
+/* Per-item "cook first" priority */
+.waiter-cart-line.line-priority{background:#fff5f2;border-left:3px solid #dc2626;padding-left:8px;border-radius:4px}
+.waiter-line-info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.waiter-line-info strong{display:flex;align-items:center;gap:4px}
+.line-priority-icon{color:#dc2626;flex-shrink:0}
+.waiter-line-note{width:100%;border:1px solid #eadbe2;border-radius:5px;padding:4px 6px;font-size:11px;background:#fff;color:#3b2430}
+.waiter-line-note:focus{outline:2px solid #c9a0b3;outline-offset:0;border-color:#c9a0b3}
+.waiter-line-controls .priority-line-btn{width:auto;padding:0 7px;display:inline-flex;gap:3px;align-items:center;font-size:10px;font-weight:700;color:#9a5a6f;white-space:nowrap}
+.waiter-line-controls .priority-line-btn.active{background:#dc2626;border-color:#dc2626;color:#fff}
+.kds-line-priority{background:#fff1ee;border-left:3px solid #dc2626 !important}
+.kds-item-checked.kds-line-priority{border-left-color:#2f6846 !important}
+.line-first-tag{display:inline-flex;align-items:center;gap:2px;margin-right:6px;padding:1px 6px;border-radius:10px;background:#dc2626;color:#fff;font-size:9px;font-weight:800;letter-spacing:.4px;vertical-align:middle;text-decoration:none}
+.kds-line-mod{display:block;font-style:normal;font-size:11px;color:#9a3d55;margin-top:2px}
+
+/* Table states driven by reservations and other waiters */
+.waiter-table-card.table-reserved{border-color:#fdba74;background:#fffaf3}
+.waiter-table-card.table-other-waiter{opacity:.8;border-style:dashed}
+.waiter-table-owner-note{font-size:11px;color:#8a6a78;line-height:1.4}
+
+/* Table colours: red = guests waiting for food, green = food served (until bill is paid) */
+.waiter-table-card.table-free{border-top:4px solid #cbd5e1;background:#fff}
+.waiter-table-card.table-cooking{border-top:4px solid #dc2626;background:#fff5f5}
+.waiter-table-card.table-ready{border:2px solid #dc2626;border-top-width:4px;background:#fff1f1;box-shadow:0 6px 18px #dc26261f}
+.waiter-table-card.table-served{border-top:4px solid #16a34a;background:#f3fbf5}
+.waiter-table-card .table-timer{align-self:flex-start}
+.legend-pill.free{background:#f1f5f9;color:#475569}
+.legend-pill.cooking{background:#fee2e2;color:#b91c1c}
+.legend-pill.ready{background:#dc2626;color:#fff}
+.legend-pill.served{background:#dcfce7;color:#166534}
+
+.offers-optin{display:flex !important;flex-direction:row !important;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#2f6846;margin:8px 0 0;cursor:pointer}
+.offers-optin input{width:16px;height:16px;accent-color:#16a34a;margin:0}

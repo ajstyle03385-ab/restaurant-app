@@ -1,0 +1,43 @@
+.payments-cash{display:flex;flex-direction:column;gap:16px;padding-top:0}
+.payments-cash .module-header-bar{margin-bottom:0}
+.pc-methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.pc-method{display:flex;flex-direction:column;gap:6px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;font:inherit;color:var(--ink);cursor:pointer}
+.pc-method.total{cursor:default;background:#591429;border-color:#591429;color:#fff}
+.pc-method.total small,.pc-method.total .pc-method-head{color:#e7c9d5}
+.pc-method.active{box-shadow:0 0 0 2px var(--wine)}
+.pc-method-head{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#7c6670}
+.pc-method strong{font-size:24px;font-weight:650}
+.pc-method small{font-size:11.5px;color:var(--muted)}
+.pc-method.cash .pc-method-head svg{color:#15803d}
+.pc-method.card .pc-method-head svg{color:#1d4ed8}
+.pc-method.online .pc-method-head svg{color:#7c3aed}
+.pc-drawer{border-left:4px solid #15803d}
+.pc-drawer-actions{display:flex;gap:8px;align-items:center}
+.pc-drawer-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 12px}
+.pc-drawer-numbers>div{display:flex;flex-direction:column;gap:4px;background:#faf6f8;border-radius:9px;padding:11px 13px}
+.pc-drawer-numbers span{font-size:11px;color:var(--muted);font-weight:600}
+.pc-drawer-numbers strong{font-size:18px}
+.pc-drawer-numbers .pc-in-hand{background:#f0fdf4}
+.pc-drawer-numbers .pc-in-hand strong{font-size:24px;color:#15803d}
+.pc-form{border-radius:10px;padding:14px;margin:4px 0 14px;display:flex;flex-direction:column;gap:10px}
+.pc-form.remove{background:#fef2f2;border:1px solid #fecaca}
+.pc-form.add{background:#f0fdf4;border:1px solid #bbf7d0}
+.store-btn.danger-solid{background:#b91c1c;border-color:#b91c1c}
+.store-btn.danger-solid:hover:not(:disabled){background:#991b1b}
+.pc-title{font-size:15px;margin:0 8px 0 0}
+.pc-badge{font-size:10.5px;font-weight:700;border-radius:20px;padding:3px 9px}
+.pc-badge.cash{background:#f0fdf4;color:#15803d}
+.pc-badge.card{background:#eff6ff;color:#1d4ed8}
+.pc-badge.online{background:#f5f3ff;color:#6d28d9}
+@media (max-width:760px){.pc-drawer-actions{width:100%}.pc-drawer-actions .store-btn{flex:1;justify-content:center}}
+.pc-quick{display:flex;flex-direction:column;gap:6px}
+.pc-quick-row{display:flex;flex-wrap:wrap;gap:6px}
+.pc-chip{border:1px solid #dccbd3;background:#fff;border-radius:20px;padding:7px 13px;font:inherit;font-size:12.5px;font-weight:650;color:#4a1626;cursor:pointer}
+.pc-chip:hover{background:#fff7f9}
+.pc-chip.on{background:#4a1626;border-color:#4a1626;color:#fff}
+.pc-chip.all{border-style:dashed}
+.pc-taxes{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
+.pc-taxes-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.pc-taxes-head span{font-size:20px;font-weight:650;color:#591429}
+.pc-tax-list{display:flex;flex-wrap:wrap;gap:8px}
+.pc-tax-list span{background:#faf6f8;border-radius:20px;padding:5px 12px;font-size:12.5px}

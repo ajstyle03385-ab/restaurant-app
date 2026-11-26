@@ -1,0 +1,125 @@
+.billing-overlay{position:fixed;inset:0;z-index:1000;background:#26141dbb;display:flex;align-items:center;justify-content:center;padding:20px}
+.billing-dialog{width:900px;max-width:100%;max-height:95vh;overflow:auto;background:white;padding:25px;border-radius:12px;box-shadow:0 20px 50px #00000040}
+.billing-dialog header{display:flex;justify-content:space-between;align-items:flex-start;height:auto;padding:0 0 15px;border-bottom:1px solid #eee1e8}
+.billing-sub{font-size:11px;color:#8f697d;margin-top:4px}
+.billing-dialog header button{font-size:27px;border:0;background:none;color:#74324e}
+.billing-demo{padding:11px 14px;background:#fff2d9;color:#986b2d;font-size:11px;line-height:1.6;margin:15px 0;border-radius:6px}
+.billing-columns{display:grid;grid-template-columns:1.1fr .9fr;gap:24px}
+.billing-amount{color:#86566f;margin:10px 0 18px;font-size:12px;background:#fbf6f9;padding:14px 16px;border-radius:8px;border:1px solid #ebd9e3}
+.billing-amount strong{display:block;font-size:34px;font-weight:600;margin-top:6px;color:#6f2443}
+.billing-amount small{font-size:11px;color:#8e687c;margin-top:6px}
+
+.billing-adjustments{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.billing-adjustments label{display:block;font-size:10px;font-weight:700;text-transform:uppercase;color:#865970;margin-bottom:6px}
+.adj-pills{display:flex;gap:4px;flex-wrap:wrap}
+.adj-pills button{border:1px solid #dec7d3;background:#fff;color:#6e3852;font-size:11px;padding:5px 8px;border-radius:5px;font-weight:600}
+.adj-pills button.active{background:#762440;color:#fff;border-color:#762440}
+
+.billing-methods{display:flex;gap:8px}
+.billing-methods button{flex:1;border:1px solid #d9bccd;padding:12px;background:white;border-radius:6px;color:#88576e;font-weight:600}
+.billing-methods button.selected{background:#762440;color:white;border-color:#762440}
+.billing-input{display:block;font-size:12px;margin:18px 0 10px;color:#87546f;font-weight:600}
+.billing-input input{display:block;width:100%;padding:12px;border:1px solid #d7bfcc;border-radius:6px;font-size:20px;margin:8px 0}
+.quick-cash-pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.quick-cash-pills button{border:1px solid #d8c0cd;background:#f9f2f6;color:#6b2641;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:600}
+.quick-cash-pills button:hover{background:#eddce5}
+
+.billing-simulator{padding:16px;background:#f8f0f4;margin:16px 0;font-size:12px;line-height:1.7;color:#946781;border-radius:7px}
+.billing-simulator p{margin:8px 0}
+.billing-simulator button,.billing-print{border:1px solid #d7bfcc;padding:11px;background:white;color:#79425c;border-radius:6px;font-weight:600;font-size:12px}
+.billing-pay{width:100%;padding:14px;background:#742440;border:0;border-radius:6px;color:white;margin-top:10px;font-weight:700;font-size:13px}
+.billing-pay:hover:not(:disabled){background:#59172e}
+.billing-print-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.billing-print{width:100%}
+.kot-print-btn{background:#fbf6f8;color:#5c283d}
+.billing-hint{font-size:10px;color:#a58095;margin-top:9px;line-height:1.6}
+.billing-error{color:#a6324c;background:#ffeef0;padding:12px;font-size:12px;margin:12px 0;line-height:1.6;border-radius:6px}
+.billing-success{background:#eaf3ec;padding:16px;color:#2f6640;font-size:12px;line-height:1.7;border-radius:7px;border:1px solid #b9dfc6}
+.billing-success p{margin-top:6px}
+
+.receipt-preview{background:#eee7eb;padding:16px;border-radius:8px}
+.receipt-preview-tabs{display:flex;gap:6px;margin-bottom:10px}
+.receipt-preview-tabs button{flex:1;border:1px solid #d5c2cc;background:#f7f2f5;padding:7px;border-radius:5px;font-size:11px;font-weight:600;color:#6e3b52}
+.receipt-preview-tabs button.active{background:#742440;color:#fff;border-color:#742440}
+
+.print-receipt{font:11px/1.6 'Courier New',monospace;background:white;padding:18px;color:#222;overflow-wrap:anywhere;border-radius:4px}
+.print-receipt h2{font-size:17px;text-align:center;margin-bottom:10px}
+.print-receipt h3{font-size:13px;margin:10px 0;text-align:center}
+.print-receipt p{font-size:10px;margin:4px 0}
+.print-receipt table{width:100%;border-collapse:collapse;font-size:11px;margin:12px 0}
+.print-receipt td,.print-receipt th{padding:6px 0;vertical-align:top;text-align:left;border-bottom:1px dashed #aaa}
+.print-receipt td:last-child,.print-receipt th:last-child{text-align:right;white-space:nowrap}
+.billing-print-only{display:none}
+@media(max-width:700px){.billing-columns,.billing-print-actions,.billing-adjustments{grid-template-columns:1fr}.billing-overlay{padding:10px}.billing-dialog{padding:18px}}
+@media print{@page{size:80mm auto;margin:4mm}body>*{display:none!important}body>.billing-print-only{display:block!important;width:72mm;margin:0 auto}.billing-print-only .print-receipt{padding:0}body{background:white!important}.print-receipt tr{break-inside:avoid}}
+
+/* Taxes on the bill */
+.bill-taxes{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.bill-tax{display:flex;align-items:center;gap:8px;border:1px solid #e6d6de;border-radius:8px;padding:7px 10px;font-size:12.5px;background:#fff;cursor:pointer}
+.bill-tax.on{border-color:#681a32;background:#fbf3f6}
+.bill-tax.na{opacity:.55;cursor:not-allowed}
+.bill-tax span{flex:1}
+.bill-tax b{color:#681a32;font-size:12.5px}
+.bill-tax small{color:#8c717a;font-size:11px}
+.bill-tax.custom button{border:0;background:#f1e4ea;border-radius:50%;width:22px;height:22px;cursor:pointer;color:#681a32;font-weight:700}
+.bill-tax-hint{color:#8c717a;font-size:11.5px}
+.bill-tax-new{margin-top:8px;border:1px dashed #c9a9b7;background:#fff;color:#681a32;border-radius:8px;padding:7px 12px;font-weight:700;font-size:12px;cursor:pointer}
+.bill-custom-tax{display:grid;grid-template-columns:minmax(0,1fr) 64px 90px auto auto;gap:6px;margin-top:8px;align-items:center}
+.bill-custom-tax input,.bill-custom-tax select{border:1px solid #dccbd3;border-radius:7px;padding:7px 8px;font:inherit;font-size:12.5px;min-width:0}
+.bill-tax-add{background:#681a32;color:#fff;border:0;border-radius:7px;padding:8px 12px;font-weight:700;cursor:pointer}
+.bill-tax-cancel{background:#fff;border:1px solid #dccbd3;border-radius:7px;padding:7px 10px;cursor:pointer}
+@media (max-width:600px){.bill-custom-tax{grid-template-columns:1fr 64px 1fr}}
+.billing-adjustments .bill-tax{display:flex;margin-bottom:0;text-transform:none;font-size:12.5px;font-weight:600;color:#39252d}
+
+/* Bill dialog, step by step (top to bottom) */
+.billing-dialog{width:980px}
+.bill-left{display:flex;flex-direction:column;gap:14px;padding-top:14px;min-width:0}
+.bill-member{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#f9eef3;border:1px solid #e7cbd8;border-radius:9px;padding:9px 13px;font-size:12.5px;color:#5c283d}
+.bill-member small{color:#8e687c}
+.bill-summary{background:#fbf6f9;border:1px solid #ebd9e3;border-radius:11px;padding:12px 16px}
+.bill-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#6e4a5c;padding:4px 0}
+.bill-row.discount span:last-child{color:#15803d;font-weight:600}
+.bill-row.total{border-top:1px dashed #d8bfcc;margin-top:6px;padding-top:10px;align-items:baseline}
+.bill-row.total span{font-weight:700;color:#5c283d;font-size:13px}
+.bill-row.total strong{font-size:30px;font-weight:650;color:#6f2443}
+.bill-note{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-radius:8px;padding:8px 12px;font-size:12px}
+.bill-note.ok{background:#e8f6ee;border:1px solid #9ad4b2;color:#1b5e37}
+.bill-note a{background:#15803d;color:#fff;padding:5px 10px;border-radius:6px;text-decoration:none;font-weight:700}
+.bill-step{border:1px solid #eee1e8;border-radius:11px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.bill-step h3{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:700;color:#4f2135}
+.bill-step h3 b{width:22px;height:22px;border-radius:50%;background:#742440;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+.bill-step .adj-pills button{font-size:12.5px;padding:7px 14px;border-radius:20px}
+.bill-step .billing-methods button{padding:11px;font-size:13px}
+.bill-confirm{background:#fffbeb;border:1px solid #f5c542;border-radius:9px;padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:8px}
+.bill-confirm strong{color:#78350f}
+.bill-confirm div{display:flex;gap:8px}
+.bill-confirm button{border-radius:7px;padding:7px 14px;font-weight:700;cursor:pointer}
+.bill-confirm .yes{background:#15803d;color:#fff;border:0}
+.bill-confirm .no{background:#fff;color:#991b1b;border:1px solid #fca5a5}
+.bill-muted{margin:0;font-size:12px;color:#8e687c}
+.bill-tax-row{display:flex;align-items:center;gap:10px;border:1px solid #e6d0da;background:#fbf3f6;border-radius:8px;padding:8px 10px;font-size:13px}
+.bill-tax-row span{flex:1;font-weight:600;color:#39252d}
+.bill-tax-row b{color:#681a32}
+.bill-tax-row button{border:0;background:#f1e4ea;border-radius:50%;width:24px;height:24px;cursor:pointer;color:#681a32;font-weight:700;font-size:15px;line-height:1}
+.bill-add-tax{width:100%;border:1px dashed #c9a9b7;background:#fff;color:#681a32;border-radius:8px;padding:9px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.bill-other-tax{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:8px;background:#fbf7f9;border:1px solid #ebd9e3;border-radius:9px;padding:10px}
+.bill-other-tax label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:#865970}
+.bill-other-tax input,.bill-other-tax select{border:1px solid #d7bfcc;border-radius:7px;padding:8px 9px;font:inherit;font-size:13px;min-width:0;font-weight:500;color:#39252d}
+.bill-other-actions{grid-column:1 / -1;display:flex;gap:8px;justify-content:flex-end}
+.bill-other-actions button{border:1px solid #d7bfcc;background:#fff;border-radius:7px;padding:8px 14px;font-weight:700;cursor:pointer;color:#5c283d}
+.bill-other-actions .add{background:#742440;color:#fff;border-color:#742440}
+.bill-step .billing-input{margin:0}
+.bill-step .billing-input input{margin:0 0 6px}
+.bill-step .billing-simulator{margin:0}
+.bill-step .billing-pay{margin-top:2px}
+@media(max-width:700px){.bill-other-tax{grid-template-columns:1fr}}
+.bill-step-amount{margin-left:auto;color:#681a32;font-weight:700}
+.gst-toggle{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.gst-toggle button{border:1px solid #d9bccd;background:#fff;border-radius:8px;padding:9px;font-weight:700;color:#88576e;cursor:pointer}
+.gst-toggle button.active{background:#762440;border-color:#762440;color:#fff}
+.gst-custom{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:700;color:#865970}
+.gst-custom input{width:120px;border:1px solid #d7bfcc;border-radius:7px;padding:8px 10px;font:inherit;font-size:14px}
+.gst-custom input.invalid{border-color:#dc2626}
+.bill-other-buttons{display:flex;flex-direction:column;gap:6px}
+.bill-add-other{width:100%;border:1px dashed #c9a9b7;background:#fff;color:#681a32;border-radius:8px;padding:9px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-align:left}
+.bill-add-other:hover:not(:disabled){background:#fff7f9}

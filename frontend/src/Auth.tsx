@@ -1,0 +1,563 @@
+import { useEffect, useState } from 'react'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import {
+  ArrowRight,
+  Bell,
+  ChefHat,
+  CreditCard,
+  Eye,
+  EyeOff,
+  LayoutDashboard,
+  LockKeyhole,
+  LogOut,
+  Radio,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Tablet,
+  UserRound,
+  Users,
+  UtensilsCrossed,
+  Warehouse,
+} from 'lucide-react'
+import App from './App'
+import Waiter from './Waiter'
+import Admin from './Admin'
+import Kitchen from './Kitchen'
+import Cashier from './Cashier'
+import Manager from './Manager'
+import Store from './Store'
+import AvailabilityBoard from './admin/AvailabilityBoard'
+import HrKiosk from './hr/HrKiosk'
+import { subscribeRealtime, playNotificationChime, type RealtimeEvent } from './admin/service'
+import { MAIN_STATION, assignedStations, savedStations } from './admin/stations'
+import './Auth.css'
+
+type Role = 'owner' | 'manager' | 'cashier' | 'waiter' | 'kitchen' | 'store'
+type User = { hosted?: boolean; id: string; name: string; role: Role }
+type DemoRoleOption = { id: string; username: string; name: string; role: Role; badge: string }
+
+const homes: Record<Role, string> = {
+  owner: '/admin',
+  manager: '/manager',
+  cashier: '/cashier',
+  waiter: '/waiter',
+  kitchen: '/kitchen',
+  store: '/store',
+}
+
+async function request(path: string, body?: object) {
+  const response = await fetch('/api/auth/' + path, {
+    method: body ? 'POST' : 'GET',
+    credentials: 'same-origin',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const data =
+    response.status === 204
+      ? {}
+      : await response.json().catch(() => ({ error: 'Login service is unavailable. Please try again shortly.' }))
+  if (!response.ok) throw new Error(data.error || 'Unable to complete request.')
+  return data
+}
+
+function Login({
+  onLogin,
+  demoRoles,
+  demoLocked,
+  onDemoUnlock,
+}: {
+  onLogin: (user: User) => void
+  demoRoles: DemoRoleOption[]
+  /** Hosted demo that still needs its access code on this browser. */
+  demoLocked: boolean
+  onDemoUnlock: (roles: DemoRoleOption[]) => void
+}) {
+  const [demoCode, setDemoCode] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const { user } = await request('login', { username, password })
+      onLogin(user)
+      navigate(homes[user.role as Role], { replace: true })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to connect to the login service.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function unlockDemo(event: React.FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const { roles } = await request('demo-unlock', { code: demoCode })
+      setDemoCode('')
+      onDemoUnlock(roles)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not check the demo access code.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function quickDemoSignIn(role: Role) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const { user } = await request('demo-switch', { role })
+      onLogin(user)
+      navigate(homes[user.role as Role], { replace: true })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Quick station sign-in unavailable.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="login-page">
+      <section className="login-story">
+        <div className="login-brand">
+          <UtensilsCrossed size={29} />
+          <div>
+            TABLE & CO.<small>PEAK RESTAURANT OS · V2.0</small>
+          </div>
+        </div>
+        <div className="story-copy">
+          <span className="story-kicker">END-TO-END CONNECTED SERVICE PIPELINE</span>
+          <h1>
+            Waiter Tablet.<br />
+            Kitchen KDS.<br />
+            <em>Cashier & Admin.</em>
+          </h1>
+          <p>
+            Order taken at the table goes straight to the Kitchen Display, alerts the Waiter when ready to serve,
+            streams the bill to Cashier, and updates Manager & Admin analytics in real time.
+          </p>
+          <div className="pipeline-preview">
+            <div className="pipeline-step">
+              <Tablet size={18} />
+              <div>
+                <strong>1. Waiter Tablet</strong>
+                <small>Punches table order & modifiers</small>
+              </div>
+            </div>
+            <div className="pipeline-step">
+              <ChefHat size={18} />
+              <div>
+                <strong>2. Kitchen KDS</strong>
+                <small>Cooks items & marks order Ready</small>
+              </div>
+            </div>
+            <div className="pipeline-step">
+              <Bell size={18} />
+              <div>
+                <strong>3. Table Served & Bill</strong>
+                <small>Waiter receives food & requests bill</small>
+              </div>
+            </div>
+            <div className="pipeline-step">
+              <CreditCard size={18} />
+              <div>
+                <strong>4. Cashier & Admin</strong>
+                <small>80mm receipt, payment & live KPIs</small>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="story-bottom">
+          <span>Real-time Socket.IO + SQLite Unified Sync</span>
+          <span>EST. 2026</span>
+        </div>
+      </section>
+      <section className="login-panel">
+        <div className="login-top">
+          <span className="login-branch">
+            <span className="live-dot" />
+            Main branch · Connected Hub
+          </span>
+          <span>STAFF ACCESS</span>
+        </div>
+        <div className="login-form-wrap">
+          <div className="welcome-icon">
+            <LockKeyhole size={25} />
+          </div>
+          <p className="login-eyebrow">WELCOME BACK</p>
+          <h2>Sign in to your station</h2>
+          <p className="login-intro">Choose a station below for instant access or sign in with your staff credentials.</p>
+
+          {demoLocked && !demoRoles.length && (
+            <form className="quick-station-box demo-unlock" onSubmit={unlockDemo}>
+              <div className="quick-station-header">
+                <Sparkles size={15} />
+                <strong>Live Demo — enter the access code to open all stations</strong>
+              </div>
+              <div className="demo-unlock-row">
+                <div className="login-input">
+                  <LockKeyhole size={18} />
+                  <input
+                    aria-label="Demo access code"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="Demo access code"
+                    required
+                    maxLength={80}
+                    value={demoCode}
+                    onChange={event => setDemoCode(event.target.value)}
+                  />
+                </div>
+                <button className="demo-unlock-btn" disabled={busy} type="submit">
+                  Open demo <ArrowRight size={15} />
+                </button>
+              </div>
+            </form>
+          )}
+
+          {demoRoles.length > 0 && (
+            <div className="quick-station-box">
+              <div className="quick-station-header">
+                <Sparkles size={15} />
+                <strong>Instant Station Launch (1-Click Role Access)</strong>
+              </div>
+              <div className="quick-station-grid">
+                {demoRoles.map(item => (
+                  <button
+                    key={item.role}
+                    type="button"
+                    disabled={busy}
+                    className={'quick-role-btn role-' + item.role}
+                    onClick={() => void quickDemoSignIn(item.role)}
+                  >
+                    <div>
+                      <strong>{item.role.toUpperCase()}</strong>
+                      <span>{item.name}</span>
+                      <small>{item.badge}</small>
+                    </div>
+                    <ArrowRight size={15} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={submit}>
+            <label htmlFor="username">Username</label>
+            <div className="login-input">
+              <UserRound size={18} />
+              <input
+                id="username"
+                name="username"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="admin, manager, waiter, kitchen, or cashier"
+                required
+                maxLength={80}
+                value={username}
+                onChange={event => setUsername(event.target.value)}
+              />
+            </div>
+            <label htmlFor="password">Password</label>
+            <div className="login-input">
+              <LockKeyhole size={18} />
+              <input
+                id="password"
+                name="password"
+                type={show ? 'text' : 'password'}
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                required
+                maxLength={72}
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+              />
+              <button
+                type="button"
+                aria-label={show ? 'Hide password' : 'Show password'}
+                aria-pressed={show}
+                onClick={() => setShow(!show)}
+              >
+                {show ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            {error && (
+              <div className="login-error" role="alert">
+                {error}
+              </div>
+            )}
+            <button className="login-submit" disabled={busy} type="submit">
+              {busy ? 'Signing in…' : 'Sign in with password'}
+              <ArrowRight size={18} />
+            </button>
+          </form>
+          <div className="role-help">
+            <ShieldCheck size={19} />
+            <p>
+              All 6 stations are synced in real time.<br />
+              <span>Open multiple tabs or devices to watch live order flow.</span>
+            </p>
+          </div>
+        </div>
+        <div className="login-bottom">
+          <span>TABLE & CO. © 2026</span>
+          <span>Connected Restaurant Operating System</span>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function AuthenticatedApp() {
+  const [user, setUser] = useState<User | null>(null)
+  const [demoRoles, setDemoRoles] = useState<DemoRoleOption[]>([])
+  const [demoLocked, setDemoLocked] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [liveToast, setLiveToast] = useState<RealtimeEvent | null>(null)
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  useEffect(() => {
+    let alive = true
+    Promise.all([
+      request('me').then(data => {
+        if (alive) setUser(data.user)
+      }).catch(() => {}),
+      request('demo-roles').then(data => {
+        if (!alive) return
+        if (Array.isArray(data.roles)) setDemoRoles(data.roles)
+        setDemoLocked(Boolean(data.locked))
+      }).catch(() => {}),
+    ]).finally(() => {
+      if (alive) setLoading(false)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!user) return
+    return subscribeRealtime(event => {
+      if (event.audience && !event.audience.includes(user.role)) return
+      // A cook placed on a station is not interrupted by new work for other stations.
+      const mine = user.role === 'kitchen' ? assignedStations(savedStations(), user.id) : null
+      const newWork = event.type === 'order:created' || event.type === 'order:items-added'
+      if (mine && newWork && event.stations && !event.stations.some(id => id === MAIN_STATION || mine.includes(id))) return
+      if (event.message) {
+        setLiveToast(event)
+        if (event.type === 'order:advanced' && (event.status === 'Ready' || event.serveNow)) {
+          playNotificationChime('ready')
+        } else if (event.type === 'order:created' || event.type === 'order:items-added') {
+          playNotificationChime('new')
+        } else if (event.type === 'menu:availability') {
+          playNotificationChime(event.status === 'available' ? 'ready' : 'bill')
+        } else if (event.type === 'order:bill-requested' || event.type === 'store:submitted') {
+          playNotificationChime('bill')
+        }
+      }
+    })
+  }, [user])
+
+  useEffect(() => {
+    if (!liveToast) return
+    const timer = window.setTimeout(() => setLiveToast(null), 6000)
+    return () => clearTimeout(timer)
+  }, [liveToast])
+
+  async function logout() {
+    if (user?.hosted) {
+      window.location.href = '/signout-with-chatgpt?return_to=/'
+      return
+    }
+    try {
+      await request('logout', {})
+      setUser(null)
+      setError('')
+    } catch {
+      setError('Logout failed. Please try again.')
+    }
+  }
+
+  async function switchStationRole(role: Role, targetPath?: string) {
+    try {
+      const { user: switched } = await request('demo-switch', { role })
+      setUser(switched)
+      setError('')
+      navigate(targetPath || homes[switched.role as Role])
+    } catch {
+      setError('Could not switch station role.')
+    }
+  }
+
+  if (loading) return <div className="auth-loading">Opening your connected restaurant workspace…</div>
+
+  const navItems = [
+    { path: '/waiter', label: '1. Waiter Tablet', role: 'waiter' as Role, icon: Smartphone },
+    { path: '/pos', label: '2. POS Terminal', role: 'waiter' as Role, icon: Tablet },
+    { path: '/kitchen', label: '3. Kitchen KDS', role: 'kitchen' as Role, icon: ChefHat },
+    { path: '/cashier', label: '4. Cashier Counter', role: 'cashier' as Role, icon: CreditCard },
+    { path: '/manager', label: '5. Manager Hub', role: 'manager' as Role, icon: Users },
+    { path: '/admin', label: '6. Admin Panel', role: 'owner' as Role, icon: LayoutDashboard },
+    { path: '/store', label: '7. Store Room', role: 'store' as Role, icon: Warehouse },
+  ]
+
+  const protect = (roles: Role[], content: React.ReactNode) =>
+    !user ? (
+      <Navigate to="/login" replace />
+    ) : !roles.includes(user.role) ? (
+      <Navigate to={homes[user.role]} replace />
+    ) : (
+      <>
+        <div className="session-bar">
+          <div className="session-pipeline">
+            <span className="session-live-badge">
+              <Radio size={13} /> LIVE SYNC
+            </span>
+            {navItems.map(item => {
+              const Icon = item.icon
+              const isCurrent = location.pathname === item.path
+              const canAccessDirectly =
+                user.role === 'owner' ||
+                user.role === 'manager' ||
+                (item.path === '/waiter' && user.role === 'waiter') ||
+                (item.path === '/pos' && ['waiter', 'cashier'].includes(user.role)) ||
+                (item.path === '/kitchen' && user.role === 'kitchen') ||
+                (item.path === '/cashier' && user.role === 'cashier') ||
+                (item.path === '/store' && user.role === 'store')
+
+              return canAccessDirectly ? (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={'session-nav-pill ' + (isCurrent ? 'active' : '')}
+                >
+                  <Icon size={13} />
+                  <span>{item.label}</span>
+                </Link>
+              ) : demoRoles.length > 0 ? (
+                <button
+                  key={item.path}
+                  type="button"
+                  className={'session-nav-pill switch-pill ' + (isCurrent ? 'active' : '')}
+                  onClick={() => void switchStationRole(item.role, item.path)}
+                  title={`Switch role to ${item.role} and open ${item.label}`}
+                >
+                  <Icon size={13} />
+                  <span>{item.label}</span>
+                </button>
+              ) : null
+            })}
+          </div>
+          <div className="session-user-controls">
+            {demoRoles.length > 0 && (
+              <label className="role-switcher-label" title="Switch active staff role">
+                <span>Role:</span>
+                <select
+                  aria-label="Switch active staff role"
+                  value={user.role}
+                  onChange={e => void switchStationRole(e.target.value as Role)}
+                >
+                  {demoRoles.map(r => (
+                    <option key={r.role} value={r.role}>
+                      {r.name} ({r.role.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!demoRoles.length && (
+              <span className="session-user-tag">
+                {user.name} · <strong>{user.role.toUpperCase()}</strong>
+              </span>
+            )}
+            {error && <span role="alert" className="session-error">{error}</span>}
+            <button className="session-logout-btn" onClick={logout}>
+              <LogOut size={13} /> Sign out
+            </button>
+          </div>
+        </div>
+        <AvailabilityBoard role={user.role} />
+        {liveToast && (
+          <div className={'realtime-toast toast-' + liveToast.type.replace(':', '-')} role="status" aria-live="polite">
+            <div className="realtime-toast-body">
+              <Bell size={16} />
+              <strong>LIVE UPDATE:</strong>
+              <span>{liveToast.message}</span>
+            </div>
+            <button type="button" onClick={() => setLiveToast(null)} aria-label="Dismiss notification">
+              ×
+            </button>
+          </div>
+        )}
+        {content}
+      </>
+    )
+
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={user ? <Navigate to={homes[user.role]} replace /> : <Login onLogin={setUser} demoRoles={demoRoles} demoLocked={demoLocked} onDemoUnlock={roles => { setDemoRoles(roles); setDemoLocked(false) }} />}
+      />
+      <Route path="/manager" element={protect(['owner', 'manager'], <Manager />)} />
+      <Route
+        path="/cashier"
+        element={protect(
+          ['owner', 'manager', 'cashier'],
+          <Cashier cashierName={user?.name} management={user?.role === 'owner' || user?.role === 'manager'} />
+        )}
+      />
+      {/* Full-screen PIN pad for staff attendance, opened on a tablet signed in as owner or manager. */}
+      <Route
+        path="/attendance-kiosk"
+        element={!user ? <Navigate to="/login" replace /> : ['owner', 'manager'].includes(user.role) ? <HrKiosk /> : <Navigate to={homes[user.role]} replace />}
+      />
+      <Route path="/store" element={protect(['owner', 'manager', 'store'], <Store />)} />
+      <Route path="/pos"element={protect(['owner', 'manager', 'cashier', 'waiter'], <App />)} />
+      <Route path="/admin" element={protect(['owner', 'manager'], <Admin role={user?.role === 'owner' ? 'owner' : 'manager'} />)} />
+      <Route
+        path="/waiter"
+        element={protect(
+          ['owner', 'manager', 'waiter'],
+          <Waiter
+            userId={user?.id}
+            waiterName={user?.name}
+            management={user?.role === 'owner' || user?.role === 'manager'}
+          />
+        )}
+      />
+      <Route
+        path="/kitchen"
+        element={protect(
+          ['owner', 'manager', 'kitchen'],
+          <Kitchen userId={user?.id} management={user?.role === 'owner' || user?.role === 'manager'} />
+        )}
+      />
+      <Route path="*" element={<Navigate to={user ? homes[user.role] : '/login'} replace />} />
+    </Routes>
+  )
+}
+
+export default function Auth() {
+  return (
+    <BrowserRouter>
+      <AuthenticatedApp />
+    </BrowserRouter>
+  )
+}

@@ -1,0 +1,358 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  createOrder,
+  advanceOrder,
+  toggleOrderItemReady,
+  requestOrderBill,
+  addItemsToOrder,
+  payOrder,
+  ServiceError,
+  type State,
+} from './order-service.js'
+
+const waiter = { id: 'waiter-1', name: 'Ali', role: 'waiter' }
+const kitchen = { id: 'chef', name: 'Chef', role: 'kitchen' }
+const cashier = { id: 'cashier', name: 'Cashier', role: 'cashier' }
+
+const input = () => ({
+  id: crypto.randomUUID(),
+  mode: 'Dine-in',
+  table: '01',
+  note: 'No onions',
+  lines: [{ id: 1, name: 'Burger', price: 12.25, qty: 2 }],
+  total: 0,
+  status: 'Completed',
+})
+
+test('tablet to kitchen to ready, served and cashier payment uses authoritative total', () => {
+  const state: State = { orders: [], payments: [] }
+  const data = input()
+  const order = createOrder(state, data, waiter)
+  assert.equal(order.status, 'New')
+  assert.equal(order.total, 24.5)
+  assert.equal(order.waiterId, waiter.id)
+  createOrder(state, data, waiter)
+  assert.equal(state.orders.length, 1)
+  assert.throws(() => payOrder(state, order.id, { method: 'Cash', received: '30' }, cashier), ServiceError)
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'New' }, waiter), ServiceError)
+  advanceOrder(state, order.id, { expected: 'New' }, kitchen)
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'New' }, kitchen), ServiceError)
+  advanceOrder(state, order.id, { expected: 'Preparing' }, kitchen)
+  assert.ok(order.readyAt)
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'Ready' }, { ...waiter, id: 'other' }), ServiceError)
+  assert.throws(() => payOrder(state, order.id, { method: 'Cash', received: '2' }, cashier), ServiceError)
+  const receipt = payOrder(state, order.id, { method: 'Cash', received: '30' }, cashier)
+  assert.equal(receipt.changeCents, 550)
+  assert.equal(order.status, 'Ready')
+  assert.throws(() => payOrder(state, order.id, { method: 'Cash', received: '30' }, cashier), ServiceError)
+  advanceOrder(state, order.id, { expected: 'Ready' }, waiter)
+  assert.ok(order.servedAt)
+  assert.equal(order.status, 'Completed')
+  assert.equal(receipt.order.status, 'Ready')
+})
+
+test('kitchen item checklist, running table items, waiter bill request, and discount/tax billing', () => {
+  const state: State = { orders: [], payments: [] }
+  const order = createOrder(
+    state,
+    {
+      ...input(),
+      priority: 'Rush',
+      guests: 4,
+    },
+    waiter
+  )
+  assert.equal(order.priority, 'Rush')
+  assert.equal(order.guests, 4)
+
+  // Kitchen starts preparing and checks off item 1
+  advanceOrder(state, order.id, { expected: 'New' }, kitchen)
+  assert.ok(order.preparingAt)
+  toggleOrderItemReady(state, order.id, { lineId: 1 }, kitchen)
+  assert.deepEqual(order.readyItems, [1])
+
+  // Waiter appends an extra drink to the running table order
+  addItemsToOrder(
+    state,
+    order.id,
+    { lines: [{ id: 2, name: 'Lemonade', price: 4.5, qty: 2 }], note: 'Extra ice' },
+    waiter
+  )
+  assert.equal(order.lines.length, 2)
+  assert.equal(order.total, 33.5)
+
+  // Kitchen marks order Ready, Waiter serves and requests bill for Cashier
+  advanceOrder(state, order.id, { expected: 'Preparing' }, kitchen)
+  advanceOrder(state, order.id, { expected: 'Ready' }, waiter)
+  requestOrderBill(state, order.id, { requested: true }, waiter)
+  assert.equal(order.billRequested, true)
+
+  // Cashier applies 10% discount and 10% tax and settles bill
+  const payment = payOrder(
+    state,
+    order.id,
+    { method: 'Cash', received: '40.00', discountPercent: 10, taxPercent: 10 },
+    cashier
+  )
+  assert.equal(payment.subtotalCents, 3350)
+  assert.equal(payment.discountCents, 335)
+  assert.equal(payment.taxCents, 302)
+  assert.equal(payment.amountCents, 3317)
+  assert.equal(payment.changeCents, 683)
+  assert.equal(order.billRequested, false)
+})
+
+test('invalid order lines and unauthorized writes are rejected', () => {
+  const state: State = { orders: [], payments: [] }
+  assert.throws(() => createOrder(state, input(), kitchen), ServiceError)
+  assert.throws(() => createOrder(state, { ...input(), lines: [] }, waiter))
+  assert.throws(() => createOrder(state, { ...input(), table: '' }, waiter), ServiceError)
+  assert.throws(() => createOrder(state, { ...input(), lines: [{ id: 1, name: 'x', price: 1.001, qty: 1 }] }, waiter))
+})
+
+test('per-item cook-first priority and item notes are stored and kept when items are added', () => {
+  const state: State = { orders: [], payments: [] }
+  const data = {
+    ...input(),
+    lines: [
+      { id: 1, name: 'Burger', price: 12.25, qty: 1, modifier: 'No onions' },
+      { id: 2, name: 'Fries', price: 5, qty: 1, priority: true },
+    ],
+  }
+  const order = createOrder(state, data, waiter)
+  assert.equal(order.lines.find(l => l.id === 2)?.priority, true)
+  assert.equal(order.lines.find(l => l.id === 1)?.priority, undefined)
+  assert.equal(order.lines.find(l => l.id === 1)?.modifier, 'No onions')
+
+  const updated = addItemsToOrder(
+    state,
+    order.id,
+    { lines: [{ id: 1, name: 'Burger', price: 12.25, qty: 1, priority: true, modifier: 'Well done' }] },
+    waiter
+  )
+  const burger = updated.lines.find(l => l.id === 1)!
+  assert.equal(burger.qty, 2)
+  assert.equal(burger.priority, true)
+  assert.equal(burger.modifier, 'No onions | Well done')
+})
+
+test('kitchen marks dishes out / limited: orders are blocked or counted down from every device', async () => {
+  const { setAvailability } = await import('./order-service.js')
+  const state: State = { orders: [], payments: [] }
+  const store = { id: 'store-1', name: 'Hamza', role: 'store' }
+  assert.throws(() => setAvailability(state, { itemId: 1, name: 'Burger', status: 'out' }, waiter), ServiceError)
+
+  setAvailability(state, { itemId: 1, name: 'Burger', status: 'out', reason: 'Buns finished' }, kitchen)
+  assert.throws(() => createOrder(state, input(), waiter), (e: ServiceError) => e.status === 409 && /Buns finished/.test(e.message))
+  assert.equal(state.orders.length, 0)
+
+  // Limited portions: 3 left, order of 2 takes them down to 1, an order of 2 more is refused, the last one sells out.
+  setAvailability(state, { itemId: 1, name: 'Burger', status: 'low', portions: 3 }, store)
+  const first = createOrder(state, input(), waiter)
+  assert.equal(state.availability!['1'].portions, 1)
+  createOrder(state, { ...input(), id: first.id }, waiter) // same order re-sent after a network retry
+  assert.equal(state.availability!['1'].portions, 1, 'retries do not use portions twice')
+  assert.throws(() => addItemsToOrder(state, first.id, { lines: [{ id: 1, name: 'Burger', price: 12.25, qty: 2 }] }, waiter), /Only 1 Burger left/)
+  const soldOut: NonNullable<State['availability']>[string][] = []
+  addItemsToOrder(state, first.id, { lines: [{ id: 1, name: 'Burger', price: 12.25, qty: 1 }] }, waiter, soldOut)
+  assert.equal(soldOut.length, 1)
+  assert.equal(state.availability!['1'].status, 'out')
+
+  setAvailability(state, { itemId: 1, name: 'Burger', status: 'available' }, kitchen)
+  assert.equal(state.availability!['1'], undefined)
+  createOrder(state, input(), waiter)
+})
+
+/** Menu with three stations: Pizza (chef-pizza), Grill for burgers + sides (chef-grill), Bar serves at once. */
+const stationWorkspace = () => ({
+  settings: {
+    stations: [
+      { id: 'st-pizza', name: 'Pizza', categories: ['Pizza'], serveNow: false, staff: ['chef-pizza'] },
+      { id: 'st-grill', name: 'Grill', categories: ['Burgers', 'Sides'], serveNow: false, staff: ['chef-grill'] },
+      { id: 'st-bar', name: 'Bar', categories: ['Beverages'], serveNow: true, staff: [] },
+    ],
+  },
+  records: {
+    menu: [
+      { id: '1', archived: false, values: { name: 'Burger', category: 'Burgers' } },
+      { id: '2', archived: false, values: { name: 'Margherita', category: 'pizza ' } },
+      { id: '3', archived: false, values: { name: 'Lemonade', category: 'Beverages' } },
+      { id: '4', archived: false, values: { name: 'Soup', category: 'Starters' } },
+      { id: '5', archived: false, values: { name: 'Garlic bread', category: 'Starters', station: 'st-pizza' } },
+    ],
+  },
+})
+const mixedOrder = () => ({
+  ...input(),
+  lines: [
+    { id: 1, name: 'Burger', price: 10, qty: 2 },
+    { id: 2, name: 'Margherita', price: 15, qty: 1 },
+    { id: 3, name: 'Lemonade', price: 3, qty: 2 },
+  ],
+})
+const pizzaChef = { id: 'chef-pizza', name: 'Pizza chef', role: 'kitchen' }
+const grillChef = { id: 'chef-grill', name: 'Grill chef', role: 'kitchen' }
+
+test('kitchen stations: dishes go to the station of their category, own station, or the main kitchen', () => {
+  const state: State = { orders: [], payments: [], workspace: stationWorkspace() }
+  const order = createOrder(
+    state,
+    { ...mixedOrder(), lines: [...mixedOrder().lines, { id: 4, name: 'Soup', price: 5, qty: 1 }, { id: 5, name: 'Garlic bread', price: 4, qty: 1 }] },
+    waiter
+  )
+  assert.deepEqual(order.lines.map(l => l.station), ['st-grill', 'st-pizza', 'st-bar', 'main', 'st-pizza'])
+  assert.deepEqual(Object.keys(order.stations!).sort(), ['main', 'st-bar', 'st-grill', 'st-pizza'])
+  assert.equal(order.stations!['st-bar'].serveNow, true)
+  assert.equal(order.stations!['st-pizza'].name, 'Pizza')
+
+  // The station is kept on the order even if the menu is rearranged afterwards.
+  ;(state.workspace as ReturnType<typeof stationWorkspace>).settings.stations[1].categories = []
+  assert.equal(order.lines[0].station, 'st-grill')
+
+  // Without any stations everything is one kitchen ticket, exactly as before.
+  const plain: State = { orders: [], payments: [] }
+  assert.deepEqual(Object.keys(createOrder(plain, mixedOrder(), waiter).stations!), ['main'])
+})
+
+test('kitchen stations: each station moves only its own ticket and the order is ready when all are', () => {
+  const state: State = { orders: [], payments: [], workspace: stationWorkspace() }
+  const order = createOrder(state, mixedOrder(), waiter)
+
+  // Pizza chef can not touch the grill ticket or its dishes.
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'New', station: 'st-grill' }, pizzaChef), (e: ServiceError) => e.status === 403)
+  assert.throws(() => toggleOrderItemReady(state, order.id, { lineId: 1 }, pizzaChef), (e: ServiceError) => e.status === 403)
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'New', station: 'nope' }, pizzaChef), (e: ServiceError) => e.status === 404)
+
+  advanceOrder(state, order.id, { expected: 'New', station: 'st-pizza' }, pizzaChef)
+  assert.equal(order.stations!['st-pizza'].status, 'Preparing')
+  assert.equal(order.stations!['st-grill'].status, 'New')
+  assert.equal(order.status, 'Preparing')
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'New', station: 'st-pizza' }, pizzaChef), (e: ServiceError) => e.status === 409)
+  toggleOrderItemReady(state, order.id, { lineId: 2 }, pizzaChef)
+  assert.deepEqual(order.readyItems, [2])
+
+  // Bar has no fixed staff: a kitchen login on no station (head chef) may work every ticket.
+  const changes: Parameters<typeof advanceOrder>[4] = []
+  advanceOrder(state, order.id, { expected: 'New', station: 'st-bar' }, kitchen)
+  advanceOrder(state, order.id, { expected: 'Preparing', station: 'st-bar' }, kitchen, changes)
+  assert.deepEqual(changes, [{ station: 'st-bar', name: 'Bar', status: 'Ready', serveNow: true }])
+  assert.equal(order.status, 'Preparing', 'drinks are ready but the food is not')
+  assert.throws(() => payOrder(state, order.id, { method: 'Cash', received: '100' }, cashier), ServiceError)
+
+  // Waiter collects the drinks early; the order itself is not served yet.
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'Ready' }, waiter), (e: ServiceError) => e.status === 409)
+  advanceOrder(state, order.id, { expected: 'Ready', station: 'st-bar' }, waiter)
+  assert.ok(order.stations!['st-bar'].pickedUpAt)
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'Ready', station: 'st-bar' }, waiter), (e: ServiceError) => e.status === 409)
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'Ready', station: 'st-pizza' }, waiter), (e: ServiceError) => e.status === 409)
+
+  advanceOrder(state, order.id, { expected: 'Preparing', station: 'st-pizza' }, pizzaChef)
+  assert.equal(order.status, 'Preparing')
+  advanceOrder(state, order.id, { expected: 'New', station: 'st-grill' }, grillChef)
+  advanceOrder(state, order.id, { expected: 'Preparing', station: 'st-grill' }, grillChef)
+  assert.equal(order.status, 'Ready')
+  assert.ok(order.readyAt)
+  assert.deepEqual([...order.readyItems!].sort(), [1, 2, 3])
+  payOrder(state, order.id, { method: 'Cash', received: '100' }, cashier)
+  advanceOrder(state, order.id, { expected: 'Ready' }, waiter)
+  assert.equal(order.status, 'Completed')
+})
+
+test('kitchen stations: a station chef advancing without a station only moves their own tickets', () => {
+  const state: State = { orders: [], payments: [], workspace: stationWorkspace() }
+  const order = createOrder(state, mixedOrder(), waiter)
+  advanceOrder(state, order.id, { expected: 'New' }, pizzaChef)
+  assert.deepEqual(Object.values(order.stations!).map(t => t.status), ['New', 'Preparing', 'New'])
+  // Owner / head chef without a station moves everything that is left.
+  advanceOrder(state, order.id, { expected: 'Preparing' }, { id: 'o', name: 'Owner', role: 'owner' })
+  assert.equal(order.status, 'Ready')
+})
+
+test('kitchen stations: adding dishes reopens only the stations that got new work', () => {
+  const state: State = { orders: [], payments: [], workspace: stationWorkspace() }
+  const order = createOrder(state, { ...mixedOrder(), lines: mixedOrder().lines.slice(0, 2) }, waiter)
+  advanceOrder(state, order.id, { expected: 'New' }, kitchen)
+  advanceOrder(state, order.id, { expected: 'Preparing' }, kitchen)
+  advanceOrder(state, order.id, { expected: 'Ready' }, waiter)
+  assert.equal(order.status, 'Completed')
+
+  const touched: string[] = []
+  addItemsToOrder(
+    state,
+    order.id,
+    { lines: [{ id: 2, name: 'Margherita', price: 15, qty: 1 }, { id: 3, name: 'Lemonade', price: 3, qty: 1 }] },
+    waiter,
+    [],
+    touched
+  )
+  assert.deepEqual(touched.sort(), ['st-bar', 'st-pizza'])
+  assert.equal(order.stations!['st-grill'].status, 'Ready', 'the grill has nothing new to cook')
+  assert.equal(order.stations!['st-pizza'].status, 'Preparing')
+  assert.equal(order.stations!['st-bar'].status, 'New')
+  assert.equal(order.status, 'Preparing')
+  assert.deepEqual(order.readyItems, [1], 'the second pizza has to be cooked: it is no longer ticked')
+})
+
+test('orders saved before stations existed still move through the kitchen', () => {
+  const state: State = { orders: [], payments: [], workspace: stationWorkspace() }
+  const old = createOrder(state, input(), waiter)
+  delete old.stations
+  for (const line of old.lines) delete line.station
+  advanceOrder(state, old.id, { expected: 'New' }, pizzaChef)
+  toggleOrderItemReady(state, old.id, { lineId: 1 }, pizzaChef)
+  advanceOrder(state, old.id, { expected: 'Preparing', station: 'main' }, grillChef)
+  assert.equal(old.status, 'Ready')
+})
+
+test('cash book: only the owner removes cash, never more than is in the drawer; card and online untouched', async () => {
+  const { recordCash, cashInHandCents } = await import('./order-service.js')
+  const owner = { id: 'o', name: 'Owner', role: 'owner' }
+  const state: State = { orders: [], payments: [] }
+  const order = createOrder(state, input(), waiter) // 24.50
+  advanceOrder(state, order.id, { expected: 'New' }, kitchen)
+  advanceOrder(state, order.id, { expected: 'Preparing' }, kitchen)
+  payOrder(state, order.id, { method: 'Cash', received: '30' }, cashier)
+  const card = createOrder(state, { ...input(), id: crypto.randomUUID() }, waiter)
+  advanceOrder(state, card.id, { expected: 'New' }, kitchen)
+  advanceOrder(state, card.id, { expected: 'Preparing' }, kitchen)
+  payOrder(state, card.id, { method: 'Card', received: '' }, cashier)
+  assert.equal(cashInHandCents(state), 2450, 'only cash sales count, the change given back is not kept')
+
+  const id = crypto.randomUUID()
+  assert.throws(() => recordCash(state, { id, type: 'remove', amount: '10', reason: 'Owner took cash' }, cashier), ServiceError)
+  assert.throws(() => recordCash(state, { id, type: 'remove', amount: '25', reason: 'Owner took cash' }, owner), (e: ServiceError) => e.status === 409)
+  assert.throws(() => recordCash(state, { id, type: 'remove', amount: '1.234', reason: 'x' }, owner), ServiceError)
+  recordCash(state, { id, type: 'remove', amount: '20', reason: 'Owner took cash' }, owner)
+  recordCash(state, { id, type: 'remove', amount: '20', reason: 'Owner took cash' }, owner) // retry
+  assert.equal(cashInHandCents(state), 450)
+  assert.throws(() => recordCash(state, { id: crypto.randomUUID(), type: 'remove', amount: '1', reason: 'x' }, { id: 'm', name: 'Manager', role: 'manager' }), (e: ServiceError) => e.status === 403)
+  recordCash(state, { id: crypto.randomUUID(), type: 'add', amount: '100', reason: 'Opening cash' }, owner)
+  assert.equal(cashInHandCents(state), 10450)
+  assert.equal(state.cash!.length, 1, 'only the added cash is listed')
+  assert.ok(state.cash!.every(m => m.type === 'add'), 'no entry is kept for removals')
+  assert.equal(state.cashRemovedCents, 2000)
+})
+
+test('cashier taxes: GST %, service charge and a fixed fee are worked out on the server after discount', () => {
+  const state: State = { orders: [], payments: [] }
+  const order = createOrder(state, input(), waiter) // 24.50
+  advanceOrder(state, order.id, { expected: 'New' }, kitchen)
+  advanceOrder(state, order.id, { expected: 'Preparing' }, kitchen)
+  assert.throws(() => payOrder(state, order.id, { method: 'Card', received: '', taxes: [{ name: 'GST', kind: 'percent', value: 120 }] }, cashier), ServiceError)
+  assert.throws(() => payOrder(state, order.id, { method: 'Card', received: '', taxes: [{ name: '', kind: 'percent', value: 5 }] }, cashier))
+  const payment = payOrder(state, order.id, {
+    method: 'Card',
+    received: '',
+    discountPercent: 10,
+    taxes: [
+      { name: 'GST', kind: 'percent', value: 16 },
+      { name: 'Service charge', kind: 'percent', value: 5 },
+      { name: 'Card fee', kind: 'fixed', value: 1.5 },
+    ],
+  }, cashier)
+  // 24.50 - 10% = 22.05 → GST 3.53, service 1.10, card fee 1.50
+  assert.deepEqual(payment.taxLines!.map(t => [t.name, t.cents]), [['GST', 353], ['Service charge', 110], ['Card fee', 150]])
+  assert.equal(payment.taxCents, 613)
+  assert.equal(payment.amountCents, 2205 + 613)
+})

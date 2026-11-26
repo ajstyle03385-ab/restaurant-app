@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.env
+**/*.log
+backend/data
+backend/LOCAL-LOGIN.txt
+live-site
+.npm-cache
+.vite
+.claude
+.git

@@ -1,0 +1,14 @@
+.npm-cache/
+node_modules/
+dist/
+.env
+*.log
+
+.vite/
+
+backend/data/
+# Older separate copy with its own git history; not part of this app's deploy.
+live-site/
+live-site/node_modules/
+live-site/.wrangler/
+live-site/.sites-runtime/

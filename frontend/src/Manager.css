@@ -1,0 +1,86 @@
+.manager-page{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh;background:#faf7f9;color:#422332;font-family:Inter,system-ui,-apple-system,sans-serif}
+.manager-page>aside{background:#5c162c;color:#fff;padding:24px 18px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100dvh;overflow-y:auto}
+.manager-brand{display:flex;gap:12px;align-items:center;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.12)}
+.manager-brand strong{font-size:17px;display:flex;flex-direction:column}
+.manager-brand small{font-size:8px;letter-spacing:1.5px;color:#d8aec0;margin-top:4px}
+
+.mgr-nav-group{display:flex;flex-direction:column;gap:6px}
+.mgr-nav-label{font-size:9px;letter-spacing:1.4px;color:#c796ab;font-weight:700;padding:0 10px;margin-bottom:2px}
+.manager-page nav{display:grid;gap:4px}
+.manager-page nav a,.manager-page nav button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;background:transparent;color:#ebd0dc;padding:10px 12px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s ease}
+.manager-page nav a:hover,.manager-page nav button:hover{background:rgba(255,255,255,.1);color:#fff}
+.manager-page nav button.active{background:#fff;color:#5c162c;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+
+.manager-page main{margin:0;width:100%;max-width:1400px;padding:26px 34px 40px}
+.mgr-top-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid #eadbe3}
+.mgr-top-header span{color:#9a7084;font-size:10px;letter-spacing:1.2px;font-weight:700;display:block}
+.mgr-top-header h1{font-size:24px;font-weight:700;color:#2f1522;margin:4px 0 0;letter-spacing:-.02em}
+.mgr-header-btn{display:inline-flex;align-items:center;gap:7px;color:#fff;background:#681a32;padding:9px 15px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600}
+.mgr-header-btn.outline{background:#fff;color:#681a32;border:1px solid #d9bfcc}
+
+.manager-alert{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:11px 15px;border-radius:8px;margin-top:14px;font-size:12px}
+.manager-notice{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:11px 15px;border-radius:8px;margin-top:14px;font-size:12px;font-weight:600}
+
+.manager-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
+.manager-metrics>div{background:#fff;border:1px solid #e6d5df;border-radius:11px;padding:16px 18px;transition:all .15s ease}
+.manager-metrics>div:hover{border-color:#c49bb0;box-shadow:0 4px 12px rgba(92,22,44,.05)}
+.manager-metrics span{font-size:11px;color:#8c687a;font-weight:600}
+.manager-metrics strong{display:block;font-size:24px;margin-top:6px;font-weight:700;color:#5c162c}
+.manager-metrics small{display:block;font-size:10px;color:#9b788a;margin-top:4px}
+
+.manager-floor-strip{background:#fff;border:1px solid #e6d5df;border-radius:11px;padding:18px 20px;margin-bottom:20px}
+.floor-strip-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.floor-strip-head h2{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#321724;margin:0}
+.floor-strip-head a{font-size:12px;color:#681a32;text-decoration:none;font-weight:600}
+.manager-table-pills{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.mgr-table-chip{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;border:1px solid #e3d3dc;font-size:11px}
+.mgr-table-chip.state-free{background:#f2faf5;border-color:#bce3ca;color:#24633b}
+.mgr-table-chip.state-cooking{background:#fff7e8;border-color:#edd098;color:#8f5b10}
+.mgr-table-chip.state-ready{background:#185c37;border-color:#185c37;color:#fff}
+.mgr-table-chip.state-served{background:#faf2f6;border-color:#dfc2cf;color:#6e223d}
+.mgr-table-chip.state-bill-req{background:#fef0c7;border-color:#e3b13b;color:#854d0a;font-weight:700}
+
+.manager-panels{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.manager-panels>section,.manager-staff{background:#fff;padding:20px;border:1px solid #e6d5df;border-radius:11px}
+.manager-panels h2{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#321724;margin:18px 0 10px}
+.manager-panels h2:first-child{margin-top:0}
+.manager-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #f1e6ec;font-size:12px;color:#5e3449;text-decoration:none}
+.manager-row:last-child{border-bottom:0}
+.manager-row strong{margin-left:auto;font-size:13px;color:#381928}
+.manager-row small{font-size:10px;color:#947183;margin-top:2px}
+.mgr-low-item{font-size:11px;color:#9a3412 !important;background:#fff7ed;border:1px solid #fed7aa;padding:7px 10px;border-radius:6px;margin:6px 0 !important}
+.mgr-arrive-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid #86efac;background:#f0fdf4;color:#166534;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer}
+.mgr-arrive-btn:hover{background:#dcfce7}
+
+.manager-panels p,.manager-staff p{font-size:11px;color:#8f6d7f;margin:4px 0 0}
+.manager-staff{margin:20px 0 0}
+.manager-staff h2{font-size:15px;font-weight:700;color:#321724;margin:0}
+.manager-staff>div{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.manager-staff article{background:#fcf8fa;border:1px solid #ece0e6;padding:14px;border-radius:9px;color:#73425a}
+.manager-staff article strong{display:block;font-size:13px;margin:8px 0 3px;color:#361826}
+.manager-staff article span{font-size:11px}
+
+@media(max-width:1050px){.manager-metrics,.manager-staff>div{grid-template-columns:repeat(2,1fr)}.manager-table-pills{grid-template-columns:repeat(3,1fr)}.manager-panels{grid-template-columns:1fr}}
+@media(max-width:750px){.manager-page{display:block}.manager-page>aside{position:static;height:auto;padding:18px}.manager-page main{padding:18px}.manager-table-pills{grid-template-columns:repeat(2,1fr)}}
+
+/* Table colours: red = waiting for food, green = food served */
+.mgr-table-chip.state-free{background:#fff;border-color:#e2e8f0;color:#475569}
+.mgr-table-chip.state-cooking{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}
+.mgr-table-chip.state-ready{background:#dc2626;border-color:#dc2626;color:#fff}
+.mgr-table-chip.state-served{background:#f0fdf4;border-color:#86efac;color:#166534}
+
+/* Reservations list */
+.mgr-booking-tabs{display:flex;gap:6px;margin:4px 0 10px;flex-wrap:wrap}
+.mgr-booking-tabs button{border:1px solid #e3d3dc;background:#fff;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;color:#6e223d;cursor:pointer}
+.mgr-booking-tabs button.active{background:#681a32;border-color:#681a32;color:#fff}
+.mgr-booking-empty{color:#89767d;font-size:13px;padding:14px 4px}
+.mgr-booking-row{align-items:center;gap:14px}
+.mgr-booking-time{min-width:78px;text-align:center;padding:6px 8px;border-radius:8px;background:#f6edf1;color:#681a32}
+.mgr-booking-time b{display:block;font-size:14px}
+.mgr-booking-time small{display:block;font-size:10px;opacity:.8}
+.mgr-booking-row.status-cancelled{opacity:.55}
+.mgr-booking-row.status-arrived .mgr-booking-time{background:#ecfdf3;color:#067647}
+.mgr-booking-status{font-size:11px;font-weight:700;color:#681a32}
+.mgr-booking-alert{display:inline-block;margin-top:4px;font-style:normal;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fff7ed;color:#9a3412}
+.mgr-booking-alert.late{background:#fef2f2;color:#991b1b}
+.mgr-cancel-btn{border:1px solid #f1c4c4;background:#fff;color:#b42318;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:600;cursor:pointer}

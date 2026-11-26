@@ -1,0 +1,19 @@
+.staff-logins{display:flex;flex-direction:column;gap:14px}
+.staff-logins .staff-form{display:flex;flex-direction:column;gap:12px;padding:18px}
+.staff-logins .staff-form h2{margin:0;font-size:16px}
+.staff-logins code{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#f6eef2;border-radius:4px;padding:2px 6px;color:#6f324b}
+.staff-logins td small{display:block;color:var(--muted);font-size:11px}
+.staff-logins tr.blocked td{opacity:.6}
+.staff-logins tr.blocked td.actions{opacity:1}
+.staff-logins td.actions{white-space:nowrap}
+.staff-logins .store-chip{white-space:nowrap}
+.staff-password-row{display:flex;gap:6px;align-items:center}
+.staff-password-row input{flex:1;min-width:0}
+.staff-stations{display:flex;flex-direction:column;gap:7px}
+.staff-picks{display:flex;flex-wrap:wrap;gap:8px}
+.staff-pick{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid #dfcad4;border-radius:20px;background:#fff;font-size:12px;font-weight:600;color:#6f324b;cursor:pointer}
+.staff-pick.on{background:#751e3b;border-color:#751e3b;color:#fff}
+.staff-pick em{font-style:normal;font-weight:500;font-size:10.5px;opacity:.75}
+.staff-pick.add{border-style:dashed;background:#fbf7f9}
+.staff-logins .staff-form .tax-form{margin-top:4px}
+.staff-pick input{accent-color:#751e3b;margin:0}

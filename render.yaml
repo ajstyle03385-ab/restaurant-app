@@ -1,0 +1,29 @@
+# Render Blueprint: one click sets up the real (not demo) restaurant on render.com.
+# Dashboard -> New -> Blueprint -> pick this repository. Render asks for the three STAFF_* values once.
+# Cost: the 0.5c-512mb instance plus a 1 GB disk (see render.com/pricing). See DEPLOY.md section 5.
+services:
+  - type: web
+    name: restaurant-app
+    runtime: docker
+    # Smallest paid instance: the free one can not have a disk, so it would lose all data on every restart.
+    plan: 0.5c-512mb
+    # Closest region to Pakistan. It can not be changed after the service is created.
+    region: singapore
+    healthCheckPath: /api/health
+    # Every order, payment, login, stock and HR record lives here (the Dockerfile points all data paths at /data).
+    disk:
+      name: restaurant-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      # Signs the login cookies. Render makes a random value once and keeps it.
+      - key: SESSION_SECRET
+        generateValue: true
+      # First owner account, created on the first start only (backend/src/first-owner.ts).
+      # Render asks for these when the Blueprint is created. Remove STAFF_PASSWORD afterwards.
+      - key: STAFF_USERNAME
+        sync: false
+      - key: STAFF_NAME
+        sync: false
+      - key: STAFF_PASSWORD
+        sync: false

@@ -68,6 +68,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ## 5. Asli restaurant ke liye (demo nahi)
 
+**Sab se asaan tareeqa (Render Blueprint):** repo mein `render.yaml` hai jo service, 1 GB disk (`/data`),
+health check aur `SESSION_SECRET` khud bana deta hai. render.com → **New → Blueprint** → yeh repo chunein →
+`STAFF_USERNAME`, `STAFF_NAME`, `STAFF_PASSWORD` (12+ characters) likhein → **Apply**. Deploy ke baad
+`STAFF_PASSWORD` service ke Environment se hata dein. Neeche wahi qadam haath se karne ka tareeqa hai.
+
 Upar wala tareeqa sirf dikhane ke liye hai. Asli restaurant ke liye yeh farq rakhein:
 
 1. **Data mehfooz rakhne wali disk zaroori hai.** Free plan har restart par data saaf kar deta hai, is liye asli

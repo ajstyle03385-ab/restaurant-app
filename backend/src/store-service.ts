@@ -596,7 +596,69 @@ export function getSettings(db: DatabaseSync): StoreSettings {
   return { currency, alerts }
 }
 
+/**
+ * The restaurant's own WhatsApp number and, optionally, its WhatsApp Business (Meta Cloud API) connection.
+ * With only the number saved, staff send by hand from that WhatsApp. Once the phone number id, access token and
+ * an approved template are saved too, the server sends by itself, straight away.
+ */
+export type WhatsAppConnection = {
+  restaurantNumber: string
+  phoneNumberId: string
+  accessToken: string
+  offerTextTemplate: string
+  offerImageTemplate: string
+  alertTextTemplate: string
+  alertImageTemplate: string
+  language: string
+}
+const emptyConnection: WhatsAppConnection = {
+  restaurantNumber: '',
+  phoneNumberId: '',
+  accessToken: '',
+  offerTextTemplate: '',
+  offerImageTemplate: '',
+  alertTextTemplate: '',
+  alertImageTemplate: '',
+  language: '',
+}
+
+/** Full connection including the access token. Server-side only: never send this to a browser. */
+export function getWhatsAppConnection(db: DatabaseSync): WhatsAppConnection {
+  try {
+    return { ...emptyConnection, ...JSON.parse(setting(db, 'whatsapp') || '{}') }
+  } catch {
+    return emptyConnection
+  }
+}
+
+/** What the owner's settings screen may see: everything except the token itself. */
+export function publicWhatsAppConnection(db: DatabaseSync) {
+  const { accessToken, ...rest } = getWhatsAppConnection(db)
+  return { ...rest, hasToken: Boolean(accessToken) }
+}
+
+const templateName = z
+  .string()
+  .trim()
+  .max(120)
+  .regex(/^[a-z0-9_]*$/, 'template names use small letters, numbers and _ only')
+  .default('')
+
 const settingsSchema = z.object({
+  whatsapp: z
+    .object({
+      restaurantNumber: z.string().trim().max(40).default(''),
+      phoneNumberId: z.string().trim().max(40).regex(/^\d*$/, 'the phone number ID is digits only').default(''),
+      /** Empty keeps the saved token; `clearToken` removes it. */
+      accessToken: z.string().trim().max(600).default(''),
+      clearToken: z.boolean().default(false),
+      offerTextTemplate: templateName,
+      offerImageTemplate: templateName,
+      alertTextTemplate: templateName,
+      alertImageTemplate: templateName,
+      language: z.string().trim().max(12).regex(/^[A-Za-z_]*$/, 'language is a code such as en or en_US').default(''),
+    })
+    .optional(),
   currency: z.enum(CURRENCIES).optional(),
   alerts: z
     .object({
@@ -620,6 +682,15 @@ export function saveSettings(db: DatabaseSync, actor: Actor, input: unknown): St
       if (!numbers.includes(number)) numbers.push(number)
     }
     putSetting(db, 'alerts', JSON.stringify({ ...data.alerts, numbers }))
+  }
+  if (data.whatsapp) {
+    const { clearToken, accessToken, restaurantNumber: rawNumber, ...rest } = data.whatsapp
+    const restaurantNumber = rawNumber ? normalizeWhatsAppNumber(rawNumber) : ''
+    if (restaurantNumber === null) {
+      throw new StoreError(400, `"${rawNumber}" is not a valid WhatsApp number. Use the full number with country code, e.g. +92 300 1234567.`)
+    }
+    const token = clearToken ? '' : accessToken || getWhatsAppConnection(db).accessToken
+    putSetting(db, 'whatsapp', JSON.stringify({ ...rest, restaurantNumber, accessToken: token }))
   }
   return getSettings(db)
 }

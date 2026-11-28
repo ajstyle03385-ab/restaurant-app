@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { whatsappConfig, normalizeWhatsAppNumber, templatePayload, uploadMedia, type WhatsAppConfig } from './whatsapp.js'
+import { whatsappConfig, savedConnection, normalizeWhatsAppNumber, templatePayload, uploadMedia, type WhatsAppConfig } from './whatsapp.js'
 import { getSettings, logNotification, refLabel, type LowStockAlert, type StoreRequest } from './store-service.js'
 
 /**
@@ -22,8 +22,9 @@ type Fetch = typeof fetch
 
 export function storeAlertConfig(env: NodeJS.ProcessEnv = process.env): WhatsAppConfig {
   const base = whatsappConfig(env)
-  const textTemplate = env.WHATSAPP_TEMPLATE_STORE_ALERT?.trim() || undefined
-  const imageTemplate = env.WHATSAPP_TEMPLATE_STORE_ALERT_IMAGE?.trim() || undefined
+  const saved = savedConnection(env)
+  const textTemplate = saved.alertTextTemplate || env.WHATSAPP_TEMPLATE_STORE_ALERT?.trim() || undefined
+  const imageTemplate = saved.alertImageTemplate || env.WHATSAPP_TEMPLATE_STORE_ALERT_IMAGE?.trim() || undefined
   const live = Boolean(base.token && base.phoneNumberId && (textTemplate || imageTemplate))
   return { ...base, mode: live ? 'live' : 'demo', textTemplate, imageTemplate }
 }

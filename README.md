@@ -36,6 +36,21 @@ A ticket that is Ready (or Served, in history) shows as one line: place, order n
 waiting for, with a bell mark when the waiter was called. Tapping it opens the full card; "Hide details" folds it.
 The served history lays these lines out in a grid.
 
+## WhatsApp numbers are set in the app (Admin → Settings & Backup, owner only)
+
+- **Restaurant WhatsApp number**: the restaurant's own number, from which customers get offers. Saved on the
+  server, used at once on every device, no restart. Shown on the Offers screen as the sending number.
+- **WhatsApp alerts to admin**: up to 5 admin numbers (stock approvals, low stock, dish finished).
+- **Send automatically with WhatsApp Business**: phone number ID, access token and template names from Meta can be
+  typed into the same card instead of the `WHATSAPP_*` environment variables. Saved values win over the environment
+  and switch offers and admin alerts to automatic the moment they are saved.
+- WhatsApp has no way for software to send by itself without a WhatsApp Business (Meta Cloud API) account. Until
+  one is connected, offers open in WhatsApp per customer and store staff get a "Tell the admin on WhatsApp" button.
+- The access token is stored in `store.sqlite` (`store_settings`, key `whatsapp`) and is never sent to a browser:
+  the screen only learns whether one is saved. Protect and back up the data folder accordingly.
+- Server: `POST /api/auth/store/settings { whatsapp: {...} }` (owner); `GET /api/auth/store/bootstrap` returns the
+  connection without the token. Test: "owner saves the restaurant WhatsApp number…" in store-service.test.ts.
+
 ## Alerts: bell menu and "call the waiter" for one dish
 
 - **Bell in the top bar** (every signed-in screen): the last 30 live alerts for that station with a count of new

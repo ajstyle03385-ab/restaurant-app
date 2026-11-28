@@ -24,10 +24,13 @@ import {
   listMovements,
   getSettings,
   saveSettings,
+  getWhatsAppConnection,
+  publicWhatsAppConnection,
   type Actor,
 } from './store-service.js'
 import { broadcastEvent } from './realtime.js'
 import { approvalMessage, lowStockMessage, sendStoreAlert, storeAlertConfig } from './store-alerts.js'
+import { setSavedConnectionReader, whatsappConfig } from './whatsapp.js'
 import { listNotifications, type LowStockAlert } from './store-service.js'
 
 export const storeRouter = Router()
@@ -43,6 +46,12 @@ function database() {
   }
   return db
 }
+
+// Offers and alerts read the WhatsApp connection the owner saved in the settings screen from here.
+setSavedConnectionReader(() => {
+  const saved = getWhatsAppConnection(database())
+  return Object.fromEntries(Object.entries(saved).filter(([, value]) => value))
+})
 
 export function closeStoreDatabase() {
   db?.close()
@@ -105,6 +114,9 @@ storeRouter.get('/store/bootstrap', (req, res) => {
       permissions: { approve: canApprove(actor), settings: actor.role === 'owner' },
       whatsapp: {
         mode: storeAlertConfig().mode,
+        offersMode: whatsappConfig().mode,
+        // The connection form is the owner's; the access token itself never leaves the server.
+        connection: actor.role === 'owner' ? publicWhatsAppConnection(store) : undefined,
         // Owner sees the delivery log; every store user gets the numbers for the manual "Send on WhatsApp" button.
         log: actor.role === 'owner' ? listNotifications(store) : [],
       },

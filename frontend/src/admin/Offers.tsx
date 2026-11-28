@@ -606,10 +606,17 @@ export default function Offers({
                   </>
                 ) : (
                   <>
-                    <b>DEMO mode: WhatsApp Business number not connected yet</b>
+                    <b>
+                      {waStatus?.displayNumber
+                        ? `Sending by hand from ${waStatus.displayNumber}`
+                        : 'Restaurant WhatsApp number not added yet'}
+                    </b>
                     <span>
-                      “Send to all” runs as a safe simulation (no real messages). Once your WhatsApp Business number is
-                      added to the server settings, the same button sends real messages with the photo.
+                      {waStatus?.displayNumber
+                        ? 'Keep that WhatsApp signed in on this device and use the WhatsApp button next to each customer. '
+                        : 'Add it in Admin → Settings & Backup → Restaurant WhatsApp number. '}
+                      “Send to all” is only a rehearsal (no real messages) until WhatsApp Business is connected there; then the
+                      same button sends real messages with the photo.
                     </span>
                   </>
                 )}

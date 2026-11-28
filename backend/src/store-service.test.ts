@@ -13,6 +13,8 @@ import {
   listMovements,
   saveSettings,
   getSettings,
+  getWhatsAppConnection,
+  publicWhatsAppConnection,
   StoreError,
 } from './store-service.js'
 
@@ -110,4 +112,35 @@ test('items: no duplicate names, no archiving with stock, managers cannot self-a
   assert.throws(() => saveSettings(db, manager, { currency: 'USD' }), StoreError)
   assert.equal(saveSettings(db, owner, { currency: 'USD' }).currency, 'USD')
   assert.equal(getSettings(db).currency, 'USD')
+})
+
+test('owner saves the restaurant WhatsApp number and Business connection; the token is kept and never shown', () => {
+  const { db } = setup()
+  assert.deepEqual(publicWhatsAppConnection(db), {
+    restaurantNumber: '', phoneNumberId: '', offerTextTemplate: '', offerImageTemplate: '', alertTextTemplate: '', alertImageTemplate: '', language: '', hasToken: false,
+  })
+  assert.throws(() => saveSettings(db, manager, { whatsapp: { restaurantNumber: '+92 300 1234567' } }), StoreError)
+  assert.throws(() => saveSettings(db, owner, { whatsapp: { restaurantNumber: '12345' } }), StoreError)
+  assert.throws(() => saveSettings(db, owner, { whatsapp: { offerTextTemplate: 'Bad Name!' } }), StoreError)
+
+  // Only the number: a local 03xx number gets the country code.
+  saveSettings(db, owner, { whatsapp: { restaurantNumber: '0300 1234567' } })
+  assert.equal(getWhatsAppConnection(db).restaurantNumber, '923001234567')
+  assert.equal(publicWhatsAppConnection(db).hasToken, false)
+
+  // The full connection.
+  saveSettings(db, owner, { whatsapp: { restaurantNumber: '+92 300 1234567', phoneNumberId: '1098765', accessToken: 'secret-token', offerTextTemplate: 'offer_text', alertTextTemplate: 'store_alert' } })
+  const shown = publicWhatsAppConnection(db)
+  assert.equal(shown.hasToken, true)
+  assert.equal('accessToken' in shown, false)
+  assert.equal(getWhatsAppConnection(db).accessToken, 'secret-token')
+
+  // Saving again with the token field left empty keeps the token; clearToken removes it.
+  saveSettings(db, owner, { whatsapp: { restaurantNumber: '+92 300 1234567', phoneNumberId: '1098765', offerTextTemplate: 'offer_new' } })
+  assert.equal(getWhatsAppConnection(db).accessToken, 'secret-token')
+  assert.equal(getWhatsAppConnection(db).offerTextTemplate, 'offer_new')
+  saveSettings(db, owner, { whatsapp: { restaurantNumber: '+92 300 1234567', clearToken: true } })
+  assert.equal(getWhatsAppConnection(db).accessToken, '')
+  // Other settings are untouched by a WhatsApp save.
+  assert.equal(getSettings(db).currency, 'PKR')
 })

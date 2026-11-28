@@ -22,11 +22,43 @@ export type WhatsAppConfig = {
   displayNumber?: string
 }
 
+/**
+ * The WhatsApp Business connection the owner typed into Admin → Settings & Backup. Anything saved there wins
+ * over the WHATSAPP_* environment variables and applies at once, with no restart and no host settings to edit.
+ */
+export type SavedConnection = {
+  /** The restaurant's own WhatsApp number (digits with country code): offers go out from it. */
+  restaurantNumber?: string
+  phoneNumberId?: string
+  accessToken?: string
+  offerTextTemplate?: string
+  offerImageTemplate?: string
+  alertTextTemplate?: string
+  alertImageTemplate?: string
+  language?: string
+}
+
+let readSaved: () => SavedConnection = () => ({})
+/** Called once by the store module, which owns the settings database. */
+export function setSavedConnectionReader(reader: () => SavedConnection) {
+  readSaved = reader
+}
+/** Saved connection for the real environment only, so tests that pass their own env stay independent of it. */
+export function savedConnection(env: NodeJS.ProcessEnv = process.env): SavedConnection {
+  if (env !== process.env) return {}
+  try {
+    return readSaved()
+  } catch {
+    return {}
+  }
+}
+
 export function whatsappConfig(env: NodeJS.ProcessEnv = process.env): WhatsAppConfig {
-  const token = env.WHATSAPP_ACCESS_TOKEN?.trim()
-  const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID?.trim()
-  const imageTemplate = env.WHATSAPP_TEMPLATE_IMAGE?.trim() || undefined
-  const textTemplate = env.WHATSAPP_TEMPLATE_TEXT?.trim() || undefined
+  const saved = savedConnection(env)
+  const token = saved.accessToken || env.WHATSAPP_ACCESS_TOKEN?.trim()
+  const phoneNumberId = saved.phoneNumberId || env.WHATSAPP_PHONE_NUMBER_ID?.trim()
+  const imageTemplate = saved.offerImageTemplate || env.WHATSAPP_TEMPLATE_IMAGE?.trim() || undefined
+  const textTemplate = saved.offerTextTemplate || env.WHATSAPP_TEMPLATE_TEXT?.trim() || undefined
   const live = Boolean(token && phoneNumberId && (imageTemplate || textTemplate))
   return {
     mode: live ? 'live' : 'demo',
@@ -35,8 +67,8 @@ export function whatsappConfig(env: NodeJS.ProcessEnv = process.env): WhatsAppCo
     apiVersion: env.WHATSAPP_API_VERSION?.trim() || 'v23.0',
     imageTemplate,
     textTemplate,
-    language: env.WHATSAPP_TEMPLATE_LANGUAGE?.trim() || 'en',
-    displayNumber: env.WHATSAPP_DISPLAY_NUMBER?.trim() || undefined,
+    language: saved.language || env.WHATSAPP_TEMPLATE_LANGUAGE?.trim() || 'en',
+    displayNumber: (saved.restaurantNumber ? '+' + saved.restaurantNumber : '') || env.WHATSAPP_DISPLAY_NUMBER?.trim() || undefined,
   }
 }
 

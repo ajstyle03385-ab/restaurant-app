@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'" />
+    <title>Restaurant Manager — first-time setup</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; color: #2a1a1c; background: #faf6f4; }
+      main { padding: 32px 36px; }
+      .kicker { font-size: 12px; letter-spacing: 0.12em; color: #7a1f2b; font-weight: 700; }
+      h1 { margin: 6px 0 8px; font-size: 24px; text-wrap: balance; }
+      p { margin: 0 0 20px; color: #5c4a4d; line-height: 1.5; }
+      label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 14px; }
+      input { width: 100%; padding: 11px 12px; font: inherit; border: 1px solid #cdbfc0; border-radius: 8px; background: #fff; }
+      input:focus-visible { outline: 2px solid #7a1f2b; outline-offset: 1px; }
+      small { display: block; margin-top: 5px; color: #6d5b5e; }
+      .show { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-weight: 400; font-size: 14px; }
+      .show input { width: auto; }
+      #error { margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: #fbe9e9; color: #8a1c1c; }
+      #error:empty { display: none; }
+      button { margin-top: 22px; width: 100%; padding: 13px; font: inherit; font-weight: 700; color: #fff; background: #7a1f2b; border: 0; border-radius: 8px; cursor: pointer; }
+      button:hover { background: #651823; }
+      button:disabled { opacity: 0.6; cursor: default; }
+      .note { margin-top: 18px; font-size: 13px; color: #6d5b5e; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="kicker">FIRST-TIME SETUP</div>
+      <h1>Create the owner account</h1>
+      <p>The owner sees everything and creates logins for waiters, kitchen, cashier and store from the Admin screen.</p>
+      <form id="form">
+        <label for="name">Your name</label>
+        <input id="name" required maxlength="120" autocomplete="off" />
+        <label for="username">Username</label>
+        <input id="username" required maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false" />
+        <label for="password">Password</label>
+        <input id="password" type="password" required minlength="12" maxlength="72" autocomplete="new-password" />
+        <small>At least 12 characters.</small>
+        <label for="again">Password again</label>
+        <input id="again" type="password" required maxlength="72" autocomplete="new-password" />
+        <label class="show"><input id="show" type="checkbox" /> Show passwords</label>
+        <div id="error" role="alert"></div>
+        <button id="submit" type="submit">Create account and open the app</button>
+      </form>
+      <p class="note">Write the password down somewhere safe. It is stored only in a scrambled form and can not be shown again.</p>
+    </main>
+    <script>
+      const $ = id => document.getElementById(id)
+      $('show').addEventListener('change', event => {
+        for (const id of ['password', 'again']) $(id).type = event.target.checked ? 'text' : 'password'
+      })
+      $('form').addEventListener('submit', async event => {
+        event.preventDefault()
+        $('error').textContent = ''
+        if ($('password').value !== $('again').value) {
+          $('error').textContent = 'The two passwords are not the same.'
+          return
+        }
+        $('submit').disabled = true
+        $('submit').textContent = 'Creating account…'
+        let error
+        try {
+          error = await window.setup.createOwner({ name: $('name').value, username: $('username').value, password: $('password').value })
+        } catch {
+          error = 'The account could not be created. Close this window and open the app again.'
+        }
+        if (error) {
+          $('error').textContent = error
+          $('submit').disabled = false
+          $('submit').textContent = 'Create account and open the app'
+        }
+      })
+    </script>
+  </body>
+</html>

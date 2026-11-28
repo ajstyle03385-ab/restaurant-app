@@ -350,7 +350,7 @@ export default function Offers({
       <section className="offers-page">
         <div className="offers-head">
           <div>
-            <p className="offers-eyebrow">OFFERS & WHATSAPP</p>
+            <p className="offers-eyebrow">Offers & WhatsApp</p>
             <h1>{draft.id ? 'Edit offer' : 'Create a new offer'}</h1>
           </div>
           <button type="button" className="offers-btn ghost" onClick={() => setDraft(null)}>
@@ -451,7 +451,7 @@ export default function Offers({
           </form>
 
           <aside className="offers-preview">
-            <p className="offers-eyebrow">WHATSAPP PREVIEW</p>
+            <p className="offers-eyebrow">WhatsApp preview</p>
             <div className="wa-phone">
               <div className="wa-bubble">
                 {draft.photo && <img src={draft.photo} alt="" />}
@@ -477,7 +477,7 @@ export default function Offers({
     <section className="offers-page">
       <div className="offers-head">
         <div>
-          <p className="offers-eyebrow">OFFERS & WHATSAPP</p>
+          <p className="offers-eyebrow">Offers & WhatsApp</p>
           <h1>Send offers to your customers</h1>
           <p className="offers-sub">
             Write an offer once, add a photo, and send it on WhatsApp to every member who gave their number.

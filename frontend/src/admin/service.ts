@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client'
-import { orderListSchema, orderKey, dataKey, dataSchema, ensurePkrWorkspace, type Order, type AdminData } from './model'
+import { z } from 'zod'
+import { orderListSchema, cancelledOrderSchema, orderKey, dataKey, dataSchema, ensurePkrWorkspace, type Order, type AdminData, type CancelledOrder } from './model'
 import { paymentKey } from './payments'
 
 export type RealtimeEvent = {
@@ -7,6 +8,8 @@ export type RealtimeEvent = {
     | 'order:created'
     | 'order:advanced'
     | 'order:item-toggled'
+    | 'order:waiter-called'
+    | 'order:cancelled'
     | 'order:bill-requested'
     | 'order:items-added'
     | 'order:paid'
@@ -86,6 +89,8 @@ export async function refreshOrders(): Promise<Order[]> {
   const orders = orderListSchema.parse(data.orders)
   localStorage.setItem(orderKey, JSON.stringify(orders))
   localStorage.setItem(paymentKey, JSON.stringify(data.payments))
+  const cancelled = z.array(cancelledOrderSchema).safeParse(data.cancelled ?? [])
+  if (cancelled.success) cancelledCache = cancelled.data
   if (data.workspace) {
     const parsedWorkspace = dataSchema.safeParse(data.workspace)
     if (parsedWorkspace.success) {
@@ -100,6 +105,16 @@ export async function refreshOrders(): Promise<Order[]> {
   }
   window.dispatchEvent(new Event('restaurant-payments-changed'))
   return orders
+}
+
+let cancelledCache: CancelledOrder[] = []
+/** Cancelled orders as of the last refresh, newest first. Changes are announced with `restaurant-payments-changed`. */
+export const cancelledOrders = () => cancelledCache
+
+/** Cancels an order with a reason. It leaves the live orders and is kept in the cancelled-orders record. */
+export async function cancelSharedOrder(orderId: string, reason: string) {
+  await serviceRequest('orders/' + encodeURIComponent(orderId) + '/cancel', { reason })
+  return refreshOrders()
 }
 
 export async function syncWorkspaceToServer(workspace: AdminData): Promise<void> {
@@ -178,6 +193,12 @@ export function alertDevice(title: string, body: string, tag?: string) {
 
 export async function toggleSharedOrderItem(orderId: string, lineId: number) {
   await serviceRequest('orders/' + encodeURIComponent(orderId) + '/toggle-item', { lineId })
+  return refreshOrders()
+}
+
+/** Kitchen rings the bell for one finished dish: the waiter is told to take it to the table now. */
+export async function callWaiterForItem(orderId: string, lineId: number) {
+  await serviceRequest('orders/' + encodeURIComponent(orderId) + '/call-waiter', { lineId })
   return refreshOrders()
 }
 

@@ -150,12 +150,12 @@ export default function Manager() {
           <Users size={25} />
           <strong>
             {data.settings.name}
-            <small>MANAGER SHIFT HUB</small>
+            <small>Manager shift hub</small>
           </strong>
         </div>
 
         <div className="mgr-nav-group">
-          <span className="mgr-nav-label">MANAGER MODULES</span>
+          <span className="mgr-nav-label">Manager modules</span>
           <nav>
             <button
               type="button"
@@ -203,7 +203,7 @@ export default function Manager() {
         </div>
 
         <div className="mgr-nav-group">
-          <span className="mgr-nav-label">LIVE STATIONS</span>
+          <span className="mgr-nav-label">Live stations</span>
           <nav>
             <Link to="/admin">Admin Panel (Menu, Stock, Reports)</Link>
             <Link to="/waiter">Waiter Tablet</Link>
@@ -217,7 +217,7 @@ export default function Manager() {
       <main>
         <header className="mgr-top-header">
           <div>
-            <span>SHIFT OPERATIONS · ROLE-SCOPED MANAGER ACCESS</span>
+            <span>Shift operations · Manager access</span>
             <h1>
               {section === 'overview'
                 ? 'Shift Operations Overview'
@@ -232,7 +232,7 @@ export default function Manager() {
                 : 'Active Staff Roster & Shift Directory'}
             </h1>
           </div>
-          <div style={{ display: 'flex', gap: '10px' }}>
+          <div className="mgr-header-actions">
             <Link to="/admin" className="mgr-header-btn outline">
               Admin Panel
             </Link>
@@ -257,22 +257,22 @@ export default function Manager() {
         )}
 
         <div className="manager-metrics">
-          <div onClick={() => setSection('overview')} style={{ cursor: 'pointer' }}>
+          <div onClick={() => setSection('overview')}>
             <span>Active Kitchen Orders</span>
             <strong>{active.length}</strong>
             <small>{orders.filter(o => o.status === 'Preparing').length} currently cooking</small>
           </div>
-          <div onClick={() => setSection('floor')} style={{ cursor: 'pointer' }}>
+          <div onClick={() => setSection('floor')}>
             <span>Ready for Waiter Pickup</span>
             <strong>{orders.filter(o => o.status === 'Ready').length}</strong>
             <small>Avg prep time: ~{avgPrepMins} min</small>
           </div>
-          <div onClick={() => setSection('reservations')} style={{ cursor: 'pointer' }}>
+          <div onClick={() => setSection('reservations')}>
             <span>Booked Tables</span>
             <strong>{bookings.length}</strong>
             <small>{billRequestedCount} tables requesting bill</small>
           </div>
-          <div onClick={() => setSection('inventory')} style={{ cursor: 'pointer' }}>
+          <div onClick={() => setSection('inventory')}>
             <span>Inventory Stock Alerts</span>
             <strong>{low.length} Low</strong>
             <small>{inventoryItems.length} total tracked items</small>
@@ -303,14 +303,14 @@ export default function Manager() {
                   : 'Free'
                 return (
                   <div key={t.id} className={'mgr-table-chip state-' + status.toLowerCase().replace(' ', '-')}>
-                    <div style={{ minWidth: 0 }}>
+                    <div className="mgr-chip-main">
                       <TableBookingBadge compact bookings={bookingsForTable(data.records.reservations, tName)} />
                       <strong>Table {tName}</strong>
-                      <small style={{ display: 'block', fontSize: '10px', opacity: 0.8 }}>
+                      <small>
                         {t.values.area} · {t.values.seats} seats
                       </small>
                     </div>
-                    <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                    <span className="mgr-chip-state">
                       {status}
                       <TableTimer compact orders={activeOrd} />
                     </span>
@@ -343,7 +343,7 @@ export default function Manager() {
                 <div className="manager-row" key={w.name}>
                   <span>
                     {w.name}
-                    <small style={{ display: 'block' }}>
+                    <small>
                       {w.count} orders taken · {w.served} served
                     </small>
                   </span>
@@ -358,15 +358,14 @@ export default function Manager() {
               </h2>
               <Link className="manager-row" to="/cashier">
                 <span>
-                  <Bell size={14} style={{ display: 'inline', marginRight: 5 }} />
+                  <Bell size={14} className="mgr-inline-icon" />
                   Tables waiting for Cashier bill
                 </span>
                 <strong>{billRequestedCount}</strong>
                 <ArrowUpRight size={15} />
               </Link>
               <div
-                className="manager-row"
-                style={{ cursor: 'pointer' }}
+                className="manager-row is-clickable"
                 onClick={() => setSection('inventory')}
               >
                 <span>Low-stock kitchen ingredients</span>
@@ -390,7 +389,7 @@ export default function Manager() {
                 <div className="manager-row" key={row.id}>
                   <span>
                     {row.values.name}
-                    <small style={{ display: 'block' }}>
+                    <small>
                       Table {row.values.table} · {row.values.guests} guests · {row.values.time}
                     </small>
                   </span>
@@ -447,7 +446,7 @@ export default function Manager() {
                   </div>
                   <span>
                     <strong>{row.values.name}</strong> · Table {row.values.table} · {row.values.guests} guests
-                    <small style={{ display: 'block' }}>
+                    <small>
                       {row.values.phone || 'No phone'}
                       {row.values.notes ? ` · ${row.values.notes}` : ''}
                     </small>
@@ -457,7 +456,7 @@ export default function Manager() {
                       </em>
                     )}
                   </span>
-                  <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <div className="mgr-row-actions">
                     <span className="mgr-booking-status">{row.values.status}</span>
                     {row.values.status === 'Booked' && (
                       <>
@@ -503,12 +502,12 @@ export default function Manager() {
               return (
                 <div className="manager-row" key={item.id}>
                   <span>
-                    <strong>{item.values.name}</strong> {isLow && <b style={{ color: '#b91c1c' }}>(LOW STOCK)</b>}
-                    <small style={{ display: 'block' }}>
+                    <strong>{item.values.name}</strong> {isLow && <b className="mgr-low-flag">Low stock</b>}
+                    <small>
                       Minimum threshold: {item.values.minimum} {item.values.unit} · {item.values.notes}
                     </small>
                   </span>
-                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div className="mgr-row-actions">
                     <button
                       type="button"
                       className="mgr-arrive-btn"
@@ -516,7 +515,7 @@ export default function Manager() {
                     >
                       -1
                     </button>
-                    <strong style={{ minWidth: '65px', textAlign: 'center' }}>
+                    <strong className="mgr-stock-qty">
                       {item.values.quantity} {item.values.unit}
                     </strong>
                     <button

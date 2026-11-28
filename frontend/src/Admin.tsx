@@ -219,7 +219,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
 
   const sidebarGroups = [
     {
-      heading: 'LIVE OPERATIONS',
+      heading: 'Live operations',
       items: [
         { id: 'overview', title: 'Executive Overview', icon: Grid2X2 },
         {
@@ -237,7 +237,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
       ],
     },
     {
-      heading: 'DINING & MENU',
+      heading: 'Dining & menu',
       items: [
         {
           id: 'menu',
@@ -263,7 +263,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
       ],
     },
     {
-      heading: 'STOCK & FINANCE',
+      heading: 'Stock & finance',
       items: [
         {
           id: 'store',
@@ -287,7 +287,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
       ],
     },
     {
-      heading: 'TEAM & SYSTEM',
+      heading: 'Team & system',
       items: [
         { id: 'staff', title: 'Employees', icon: Users },
         { id: 'hr', title: 'Attendance & Payroll', icon: UserCheck },
@@ -398,10 +398,10 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
     <div className="restaurant-admin">
       <aside className="restaurant-sidebar">
         <Link to="/admin" className="restaurant-wordmark">
-          <UtensilsCrossed size={24} />
+          <UtensilsCrossed size={22} />
           <span>
             {data.settings.name}
-            <small>{isOwner ? 'OWNER & ADMIN ERP' : 'MANAGER · ADMIN ACCESS'}</small>
+            <small>{isOwner ? 'Owner & admin' : 'Manager · admin access'}</small>
           </span>
         </Link>
 
@@ -433,7 +433,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             </div>
           ))}
         </nav>
-        <div className="side-footer">TABLE & CO. · REAL-TIME OS</div>
+        <div className="side-footer">Table & Co. · Real-time OS</div>
       </aside>
 
       <header className="restaurant-top">
@@ -486,7 +486,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
           <>
             <section className="service-intro">
               <div>
-                <p className="section-eyebrow">LIVE FLOOR & DINING ROOM</p>
+                <p className="section-eyebrow">Live floor & dining room</p>
                 <h1>
                   Interactive floor plan & <em>live pass.</em>
                 </h1>
@@ -594,7 +594,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                   )}
                 </div>
                 <div className="room-foot">
-                  <span>MAIN BRANCH · LIVE FLOOR</span>
+                  <span>Main branch · Live floor</span>
                   <span>{tables.reduce((sum, t) => sum + Number(t.values.seats), 0)} total seats</span>
                 </div>
               </section>
@@ -725,7 +725,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                 <h1>Financial & Profit Reports</h1>
                 <p>Complete breakdown of gross sales, cashier collections, supplier purchases, and operating expenses.</p>
               </div>
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div className="button-row">
                 <button
                   className="primary"
                   onClick={() => {
@@ -899,7 +899,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                   Download a complete JSON snapshot, restore from a previous backup file, or remove sample demo entries.
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: 10, marginLeft: 'auto', flexWrap: 'wrap' }}>
+              <div className="button-row push-right">
                 <button
                   type="button"
                   className="outline-button"
@@ -914,13 +914,12 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                   <Download size={15} />
                   Export JSON Backup
                 </button>
-                <label className="outline-button" style={{ cursor: 'pointer' }}>
+                <label className="outline-button file-button">
                   <Upload size={15} />
                   Restore JSON Backup
                   <input
                     type="file"
                     accept="application/json"
-                    style={{ display: 'none' }}
                     onChange={e => {
                       const f = e.currentTarget.files?.[0]
                       e.currentTarget.value = ''
@@ -945,7 +944,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
           <span>
             <UtensilsCrossed size={14} /> {data.settings.name}
           </span>
-          <span>EXECUTIVE ADMIN ERP · V2.0</span>
+          <span>Executive Admin ERP · v2.0</span>
           <div>
             <button onClick={() => go('staff')}>
               <Users size={14} />

@@ -107,6 +107,8 @@ export const orderSchema = z.object({
   billRequested: z.boolean().optional(),
   billRequestedAt: z.string().optional(),
   readyItems: z.array(z.number()).optional(),
+  /** Dishes the kitchen rang the bell for ("take this now"): line id → when it was last rung. */
+  calls: z.record(z.string()).optional(),
   priority: z.enum(['Normal', 'Rush', 'VIP']).optional(),
   guests: z.number().int().positive().optional(),
   customerId: z.string().optional(),
@@ -117,6 +119,16 @@ export const orderSchema = z.object({
 })
 export type Order = z.infer<typeof orderSchema>
 export const orderListSchema = z.array(orderSchema)
+/** A cancelled order as the server keeps it: the order plus who cancelled it, when, why and at what kitchen stage. */
+export const cancelledOrderSchema = z.object({
+  order: orderSchema,
+  reason: z.string(),
+  cancelledAt: z.string(),
+  by: z.string(),
+  byRole: z.string(),
+  stage: z.enum(['New', 'Preparing', 'Ready', 'Completed']),
+})
+export type CancelledOrder = z.infer<typeof cancelledOrderSchema>
 /** Original US sample prices, used once to move an untouched sample menu to rupees. */
 const usSamplePrices: Record<string, [string, string]> = { 'Classic Cheeseburger':['14.50','1250'], 'Grilled Salmon':['24.00','3200'], 'BBQ Chicken Wings':['12.00','950'], 'Margherita Pizza':['17.50','1650'], 'Crispy Chicken Sandwich':['13.50','1100'], 'French Fries':['5.00','450'], 'Caesar Salad':['11.00','850'], 'House Lemonade':['4.50','350'], 'Iced Coffee':['4.00','450'] }
 const usSampleAmounts: Record<string, [string, string]> = { 'demo-purchases-0':['185.50','42000'], 'demo-purchases-1':['260.00','68500'], 'demo-expenses-0':['95.00','18500'], 'demo-expenses-1':['75.00','6500'] }

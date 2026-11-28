@@ -4,6 +4,8 @@ import {
   createOrder,
   advanceOrder,
   toggleOrderItemReady,
+  callWaiterForItem,
+  cancelOrder,
   requestOrderBill,
   addItemsToOrder,
   payOrder,
@@ -50,6 +52,84 @@ test('tablet to kitchen to ready, served and cashier payment uses authoritative 
   assert.ok(order.servedAt)
   assert.equal(order.status, 'Completed')
   assert.equal(receipt.order.status, 'Ready')
+})
+
+test('kitchen rings the bell for one finished dish so the waiter takes it now', () => {
+  const state: State = { orders: [], payments: [] }
+  const order = createOrder(
+    state,
+    { ...input(), lines: [{ id: 1, name: 'Burger', price: 10, qty: 1, priority: true }, { id: 2, name: 'Fries', price: 4, qty: 1 }] },
+    waiter
+  )
+  // Not before the ticket is started, not by a waiter, not for a dish that is not on the order.
+  assert.throws(() => callWaiterForItem(state, order.id, { lineId: 1 }, kitchen), (e: ServiceError) => e.status === 409)
+  advanceOrder(state, order.id, { expected: 'New' }, kitchen)
+  assert.throws(() => callWaiterForItem(state, order.id, { lineId: 1 }, waiter), (e: ServiceError) => e.status === 403)
+  assert.throws(() => callWaiterForItem(state, order.id, { lineId: 9 }, kitchen), (e: ServiceError) => e.status === 400)
+
+  // Ringing ticks the dish as done and records the call; the rest of the order keeps cooking.
+  const { line } = callWaiterForItem(state, order.id, { lineId: 1 }, kitchen)
+  assert.equal(line.name, 'Burger')
+  assert.deepEqual(order.readyItems, [1])
+  assert.ok(order.calls?.['1'])
+  assert.equal(order.status, 'Preparing')
+
+  // Un-ticking the dish withdraws the call.
+  toggleOrderItemReady(state, order.id, { lineId: 1 }, kitchen)
+  assert.deepEqual(order.readyItems, [])
+  assert.equal(order.calls?.['1'], undefined)
+
+  // A served order can not be rung for.
+  advanceOrder(state, order.id, { expected: 'Preparing' }, kitchen)
+  advanceOrder(state, order.id, { expected: 'Ready' }, waiter)
+  assert.throws(() => callWaiterForItem(state, order.id, { lineId: 1 }, kitchen), (e: ServiceError) => e.status === 409)
+})
+
+test('a waiter cancels an order with a reason: it leaves the live orders and is kept on record', () => {
+  const state: State = { orders: [], payments: [] }
+  const data = input()
+  const order = createOrder(state, data, waiter)
+  advanceOrder(state, order.id, { expected: 'New' }, kitchen)
+
+  // A reason is required; kitchen and cashier can not cancel; another waiter can not cancel this order.
+  assert.throws(() => cancelOrder(state, order.id, { reason: ' ' }, waiter), (e: ServiceError) => e.status === 400)
+  assert.throws(() => cancelOrder(state, order.id, { reason: 'Guest left' }, kitchen), (e: ServiceError) => e.status === 403)
+  assert.throws(() => cancelOrder(state, order.id, { reason: 'Guest left' }, cashier), (e: ServiceError) => e.status === 403)
+  assert.throws(() => cancelOrder(state, order.id, { reason: 'Guest left' }, { ...waiter, id: 'other' }), (e: ServiceError) => e.status === 403)
+
+  const record = cancelOrder(state, order.id, { reason: '  Guest left  ' }, waiter)
+  assert.equal(state.orders.length, 0)
+  assert.equal(state.cancelled?.length, 1)
+  assert.deepEqual(
+    { reason: record.reason, by: record.by, byRole: record.byRole, stage: record.stage, total: record.order.total },
+    { reason: 'Guest left', by: 'Ali', byRole: 'waiter', stage: 'Preparing', total: 24.5 }
+  )
+  assert.ok(record.cancelledAt)
+
+  // It can not be cancelled twice, cooked, paid, or brought back by a retried send from the tablet.
+  assert.throws(() => cancelOrder(state, order.id, { reason: 'Again' }, waiter), (e: ServiceError) => e.status === 404)
+  assert.throws(() => advanceOrder(state, order.id, { expected: 'Preparing' }, kitchen), ServiceError)
+  assert.throws(() => payOrder(state, order.id, { method: 'Cash', received: '30' }, cashier), ServiceError)
+  assert.throws(() => createOrder(state, data, waiter), (e: ServiceError) => e.status === 409)
+})
+
+test('served orders are cancelled by the manager only, and paid orders by nobody', () => {
+  const state: State = { orders: [], payments: [] }
+  const manager = { id: 'boss', name: 'Bilal', role: 'manager' }
+  const served = createOrder(state, input(), waiter)
+  advanceOrder(state, served.id, { expected: 'New' }, kitchen)
+  advanceOrder(state, served.id, { expected: 'Preparing' }, kitchen)
+  advanceOrder(state, served.id, { expected: 'Ready' }, waiter)
+  assert.throws(() => cancelOrder(state, served.id, { reason: 'Wrong table' }, waiter), (e: ServiceError) => e.status === 403)
+  assert.equal(cancelOrder(state, served.id, { reason: 'Wrong table' }, manager).stage, 'Completed')
+
+  const paid = createOrder(state, input(), waiter)
+  advanceOrder(state, paid.id, { expected: 'New' }, kitchen)
+  advanceOrder(state, paid.id, { expected: 'Preparing' }, kitchen)
+  payOrder(state, paid.id, { method: 'Cash', received: '30' }, cashier)
+  assert.throws(() => cancelOrder(state, paid.id, { reason: 'Refund' }, manager), (e: ServiceError) => e.status === 409)
+  assert.equal(state.orders.length, 1)
+  assert.equal(state.cancelled?.length, 1)
 })
 
 test('kitchen item checklist, running table items, waiter bill request, and discount/tax billing', () => {

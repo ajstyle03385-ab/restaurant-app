@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Award,
+  Ban,
   Bell,
+  BellRing,
   Cake,
   CheckCheck,
   ChefHat,
@@ -43,6 +45,7 @@ import {
   enableDeviceAlerts,
 } from './admin/service'
 import { orderTickets, ticketWord } from './admin/stations'
+import { CancelOrderDialog } from './admin/CancelOrder'
 import './admin/StationSettings.css'
 import { loadDemoWorkspace } from './admin/demo-data'
 import {
@@ -87,6 +90,8 @@ export default function Waiter({
   const [orders, setOrders] = useState<Order[]>([])
   const [allOrdersForHistory, setAllOrdersForHistory] = useState<Order[]>([])
   const [error, setError] = useState('')
+  /** The order whose "cancel with a reason" dialog is open. */
+  const [cancelTarget, setCancelTarget] = useState<Order | null>(null)
   const [notice, setNotice] = useState('')
   const [sound, setSound] = useState(false)
   const [tab, setTab] = useState<'queue' | 'order' | 'floor' | 'members'>('queue')
@@ -173,6 +178,15 @@ export default function Waiter({
           const place = o.mode === 'Dine-in' ? 'Table ' + o.table : 'Takeaway'
           const done = new Set(o.readyItems || [])
           for (const line of o.lines) {
+            // The kitchen rang the bell for this dish: loud, and loud again each time they ring.
+            const rung = o.calls?.[String(line.id)]
+            if (rung) {
+              news.set(o.id + '!' + line.id + '@' + rung, {
+                title: `PICK UP NOW · ${place}`,
+                body: `${line.qty}× ${line.name} is waiting at the kitchen pass.`,
+                loud: true,
+              })
+            }
             if (!done.has(line.id)) continue
             news.set(o.id + '#' + line.id, {
               title: `${place}: ${line.qty}× ${line.name} done`,
@@ -706,8 +720,8 @@ export default function Waiter({
         <div className="kitchen-brand">
           <UtensilsCrossed size={28} />
           <div>
-            <h1>Waiter Tablet Station</h1>
-            <p>{waiterName.toUpperCase()} · LIVE TABLE, KITCHEN & MEMBER CRM SYNC</p>
+            <h1>Waiter Tablet</h1>
+            <p>{waiterName} · Tables, kitchen and members, live</p>
           </div>
         </div>
         <div className="waiter-tab-switcher">
@@ -774,7 +788,7 @@ export default function Waiter({
         )}
         {notice && (
           <div role="status" className="kitchen-notice">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
               <span>{notice}</span>
               {lastWhatsAppLink && (
                 <a
@@ -842,7 +856,7 @@ export default function Waiter({
 
         {ready.length > 0 && (
           <div role="status" aria-live="polite" className="kitchen-notice ready-pulse-banner">
-            {'🔔 KITCHEN READY FOR PICKUP: ' +
+            {'Ready for pickup: ' +
               ready.map(o => (o.mode === 'Dine-in' ? 'Table ' + o.table : 'Takeaway') + ' #' + o.id.slice(0, 6)).join(' · ')}
           </div>
         )}
@@ -873,7 +887,7 @@ export default function Waiter({
                     <div key={c.id} className="crm-bday-pill">
                       <span>
                         <b>{c.values.memberId}</b> · {c.values.name} ({c.values.phone}) ·{' '}
-                        <em style={{ color: '#0b7a53', fontStyle: 'normal', fontWeight: 800 }}>✓ Wish Auto-Sent</em>
+                        <em>✓ Wish Auto-Sent</em>
                       </span>
                       <button
                         type="button"
@@ -992,7 +1006,7 @@ export default function Waiter({
                           <Plus size={13} /> Start Order for {c.values.name.split(' ')[0]}
                         </button>
                         {bdayToday && (
-                          <span className="crm-btn bday" style={{ cursor: 'default' }}>
+                          <span className="crm-btn bday">
                             <Cake size={13} /> ✓ Birthday Wish Auto-Sent (No Allow)
                           </span>
                         )}
@@ -1142,7 +1156,7 @@ export default function Waiter({
                         : '✅ Available for Guests'}
                     </p>
                     {primaryOrder?.customerName && (
-                      <small style={{ color: '#681a32', fontWeight: 700, fontSize: '11px' }}>
+                      <small className="waiter-table-member">
                         👑 {primaryOrder.customerName} ({primaryOrder.customerId || primaryOrder.membershipTier})
                       </small>
                     )}
@@ -1314,7 +1328,7 @@ export default function Waiter({
                           )}
                           <div className="intel-msg-btns">
                             {isSelectedBirthday && (
-                              <span className="crm-btn bday" style={{ cursor: 'default' }}>
+                              <span className="crm-btn bday">
                                 <Cake size={12} /> ✓ Birthday Wish Auto-Sent (No Allow)
                               </span>
                             )}
@@ -1719,13 +1733,18 @@ export default function Waiter({
                           {o.lines.map(l => {
                             const itemDone = o.status === 'Ready' || o.status === 'Completed' || (o.readyItems || []).includes(l.id)
                             return (
-                              <li key={l.id} className={(itemDone ? 'item-ready-check ' : '') + (l.priority ? 'kds-line-priority' : '')}>
+                              <li key={l.id} className={(itemDone ? 'item-ready-check ' : '') + (l.priority ? 'kds-line-priority ' : '') + (o.calls?.[String(l.id)] && o.status !== 'Completed' ? 'line-called' : '')}>
                                 <b>{l.qty}×</b>
                                 <span>
-                                  {l.priority && <span className="line-first-tag"><Flame size={10} /> FIRST</span>}
+                                  {l.priority && <span className="line-first-tag"><Flame size={12} /> First</span>}
                                   {l.name}
                                   {l.modifier && <em className="kds-line-mod">{l.modifier}</em>}
                                 </span>
+                                {o.calls?.[String(l.id)] && o.status !== 'Completed' && (
+                                  <span className="kds-called-tag pick-up-now">
+                                    <BellRing size={12} /> Pick up now
+                                  </span>
+                                )}
                                 {itemDone && <CheckCheck size={14} className="item-check-icon" />}
                               </li>
                             )
@@ -1778,7 +1797,7 @@ export default function Waiter({
 
                         {o.note && (
                           <div className="kitchen-note">
-                            <strong>NOTE</strong>
+                            <strong>Note</strong>
                             <p>{o.note}</p>
                           </div>
                         )}
@@ -1819,6 +1838,13 @@ export default function Waiter({
                           >
                             <Plus size={14} /> Add More Items to Order
                           </button>
+
+                          {/* Served orders are cancelled by the manager; a waiter can cancel until then. */}
+                          {(status !== 'Completed' || management) && !o.paidAt && (
+                            <button type="button" className="waiter-cancel-btn" onClick={() => setCancelTarget(o)}>
+                              <Ban size={14} /> Cancel order
+                            </button>
+                          )}
                         </div>
                       </article>
                     )
@@ -1840,6 +1866,18 @@ export default function Waiter({
           </div>
         )}
       </main>
+      {cancelTarget && (
+        <CancelOrderDialog
+          order={cancelTarget}
+          onClose={() => setCancelTarget(null)}
+          onCancelled={(updated, order, reason) => {
+            setOrders(updated.filter(o => management || !o.waiterId || o.waiterId === userId))
+            setCancelTarget(null)
+            setError('')
+            setNotice(`${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()}) cancelled: ${reason}. The kitchen has been told.`)
+          }}
+        />
+      )}
     </div>
   )
 }

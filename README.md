@@ -1,5 +1,69 @@
 # Restaurant software foundation
 
+## Look and feel (November 2026 redesign)
+
+Every screen uses one design system, defined as CSS variables at the top of `frontend/src/index.css`: light grey
+page, white rounded cards, soft shadows, and the brand red only as an accent (active item, main button, alerts).
+Change the brand colour in one place: `--brand`, `--brand-strong`, `--brand-soft`, `--brand-soft-2`.
+Rules the screens follow: no text under 12px, tap targets at least 44px, sticky parts sit under the 56px top bar
+(`--shell-h`), and every screen works at phone (390px), tablet (768px) and desktop widths.
+The POS (`/pos`) shows the order as a bottom sheet on phones ("View order" bar).
+
+## Top selling dishes (Admin → Executive Overview)
+
+Period (Today / 7 days / 30 days / All time) and ranking (Most ordered / Highest sales). Each dish shows plates,
+its share of all plates and its sales at menu price; "Not ordered in this period" lists menu dishes with no sale.
+Sales here are menu price × plates, before bill discounts and taxes. Cancelled orders are not counted.
+Logic: `frontend/src/admin/top-dishes.ts`, tests: `frontend/tests/top-dishes.test.ts`.
+
+## Cancelling an order (waiter, with a reason)
+
+- **Waiter tablet → ticket → Cancel order**: a reason is required (quick reasons or typed). The waiter can cancel
+  their own order until it is served; after serving only the owner or a manager can. A paid order can not be cancelled.
+- The order leaves the live orders at once: the kitchen ticket disappears, it can not be billed, and it is not in
+  sales or top dishes. Every station gets a red "CANCELLED … Stop cooking it" alert with a double chime.
+- **Record**: Admin → Executive Overview → Cancelled orders shows table, dishes, value, reason, who cancelled, when,
+  and how far the kitchen had got (before / while / after cooking, after serving).
+- Limited portions counted down by the cancelled order are not given back automatically; set the dish again on the
+  availability strip if needed.
+- Server: `POST /api/auth/orders/:id/cancel { reason }`; records live in `cancelled` of the order state
+  (returned by `GET /api/auth/orders`), broadcast as `order:cancelled`. A tablet retrying the send of a cancelled
+  order is refused. Tests: two "cancel" tests in backend/src/order-service.test.ts.
+
+## Kitchen screen: finished tickets fold away
+
+A ticket that is Ready (or Served, in history) shows as one line: place, order number, item count and what it is
+waiting for, with a bell mark when the waiter was called. Tapping it opens the full card; "Hide details" folds it.
+The served history lays these lines out in a grid.
+
+## Alerts: bell menu and "call the waiter" for one dish
+
+- **Bell in the top bar** (every signed-in screen): the last 30 live alerts for that station with a count of new
+  ones. Kept in the browser tab only; it starts empty after a reload.
+- **Kitchen → Call waiter**: in a ticket that is being prepared, a ticked dish shows a bell button. Cook-first dishes
+  and every dish of a Rush or VIP order show a red pulsing bell before they are ticked. Tapping it ticks the dish and
+  tells the waiter to take that dish now, without waiting for the rest of the order. Tapping again rings again.
+- The waiter, owner and manager get a red "PICK UP NOW" toast with a double chime; the waiter tablet also buzzes and
+  shows a system notification (needs HTTPS or localhost and "Enable Ready Sound"), and marks the dish "Pick up now".
+- Un-ticking the dish withdraws the call. Server: `POST /api/auth/orders/:id/call-waiter { lineId }` (kitchen, owner,
+  manager; a station login only for its own dishes), stored on the order as `calls` (line id → time), broadcast as
+  `order:waiter-called`. Test: "kitchen rings the bell for one finished dish" in backend/src/order-service.test.ts.
+
+## Windows desktop app (desktop/)
+
+`desktop/` wraps the server and website in one Windows app (Electron) for the counter PC. It needs no internet:
+tablets and phones on the same Wi-Fi or cable network open the address shown under Restaurant → Connect tablets and phones.
+
+- Build the installer: `cd desktop`, `npm install`, `npm run dist` → `desktop/release/Restaurant Manager Setup <version>.exe`.
+- Run without installing (development): build backend and frontend, then `cd desktop` and `npm start`.
+- First run asks for the owner account (replaces `npm run staff:create`; see backend/src/first-owner.ts).
+- Data (orders, staff, HR, store, invoice photos) and `config.json` (session secret, port) live in
+  `%APPDATA%\Restaurant Manager`. Uninstalling or updating the app does not remove them; back up the `data` folder.
+- Closing the window keeps the server running in the system tray; Quit is in the tray menu and the Restaurant menu.
+- The server listens on port 3001 (next free port if taken) on all network interfaces, over plain http.
+  Windows Firewall asks once; allow it on Private networks or tablets can not connect.
+- The installer is not code-signed, so Windows SmartScreen warns on first run (More info → Run anyway).
+
 Existing React + TypeScript + Vite frontend with a separate Express + TypeScript backend.
 
 ## Run locally

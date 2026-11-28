@@ -9,6 +9,8 @@ export type RealtimePayload = {
     | 'order:created'
     | 'order:advanced'
     | 'order:item-toggled'
+    | 'order:waiter-called'
+    | 'order:cancelled'
     | 'order:bill-requested'
     | 'order:items-added'
     | 'order:paid'

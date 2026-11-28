@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate 
 import {
   ArrowRight,
   Bell,
+  BellRing,
   ChefHat,
   CreditCard,
   Eye,
@@ -265,7 +266,7 @@ function Login({
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
-                placeholder="admin, manager, waiter, kitchen, or cashier"
+                placeholder="Your username"
                 required
                 maxLength={80}
                 value={username}
@@ -329,6 +330,10 @@ function AuthenticatedApp() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [liveToast, setLiveToast] = useState<RealtimeEvent | null>(null)
+  /** Recent alerts for this station, newest first, shown under the bell in the top bar. */
+  const [alerts, setAlerts] = useState<RealtimeEvent[]>([])
+  const [unread, setUnread] = useState(0)
+  const [alertsOpen, setAlertsOpen] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -361,7 +366,13 @@ function AuthenticatedApp() {
       if (mine && newWork && event.stations && !event.stations.some(id => id === MAIN_STATION || mine.includes(id))) return
       if (event.message) {
         setLiveToast(event)
-        if (event.type === 'order:advanced' && (event.status === 'Ready' || event.serveNow)) {
+        // Kept in the bell menu, so an alert missed while away from the screen can still be read.
+        setAlerts(current => [event, ...current].slice(0, 30))
+        setUnread(count => count + 1)
+        if (event.type === 'order:waiter-called' || event.type === 'order:cancelled') {
+          playNotificationChime('ready')
+          window.setTimeout(() => playNotificationChime('ready'), 450)
+        } else if (event.type === 'order:advanced' && (event.status === 'Ready' || event.serveNow)) {
           playNotificationChime('ready')
         } else if (event.type === 'order:created' || event.type === 'order:items-added') {
           playNotificationChime('new')
@@ -408,14 +419,25 @@ function AuthenticatedApp() {
   if (loading) return <div className="auth-loading">Opening your connected restaurant workspace…</div>
 
   const navItems = [
-    { path: '/waiter', label: '1. Waiter Tablet', role: 'waiter' as Role, icon: Smartphone },
-    { path: '/pos', label: '2. POS Terminal', role: 'waiter' as Role, icon: Tablet },
-    { path: '/kitchen', label: '3. Kitchen KDS', role: 'kitchen' as Role, icon: ChefHat },
-    { path: '/cashier', label: '4. Cashier Counter', role: 'cashier' as Role, icon: CreditCard },
-    { path: '/manager', label: '5. Manager Hub', role: 'manager' as Role, icon: Users },
-    { path: '/admin', label: '6. Admin Panel', role: 'owner' as Role, icon: LayoutDashboard },
-    { path: '/store', label: '7. Store Room', role: 'store' as Role, icon: Warehouse },
+    { path: '/waiter', label: 'Waiter', role: 'waiter' as Role, icon: Smartphone },
+    { path: '/pos', label: 'POS', role: 'waiter' as Role, icon: Tablet },
+    { path: '/kitchen', label: 'Kitchen', role: 'kitchen' as Role, icon: ChefHat },
+    { path: '/cashier', label: 'Cashier', role: 'cashier' as Role, icon: CreditCard },
+    { path: '/manager', label: 'Manager', role: 'manager' as Role, icon: Users },
+    { path: '/admin', label: 'Admin', role: 'owner' as Role, icon: LayoutDashboard },
+    { path: '/store', label: 'Store', role: 'store' as Role, icon: Warehouse },
   ]
+  const alertTime = (event: RealtimeEvent) =>
+    new Date(event.timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+  /** Colour group of an alert: what kind of attention it needs. */
+  const alertTone = (event: RealtimeEvent) =>
+    event.type === 'order:waiter-called' || event.type === 'order:cancelled'
+      ? 'urgent'
+      : event.type === 'order:advanced' || event.type === 'order:paid'
+      ? 'ok'
+      : event.type === 'order:bill-requested' || event.type === 'store:submitted' || event.type === 'menu:availability'
+      ? 'warn'
+      : 'info'
 
   const protect = (roles: Role[], content: React.ReactNode) =>
     !user ? (
@@ -425,10 +447,10 @@ function AuthenticatedApp() {
     ) : (
       <>
         <div className="session-bar">
+          <span className="session-brand" aria-hidden="true">
+            <UtensilsCrossed size={18} />
+          </span>
           <div className="session-pipeline">
-            <span className="session-live-badge">
-              <Radio size={13} /> LIVE SYNC
-            </span>
             {navItems.map(item => {
               const Icon = item.icon
               const isCurrent = location.pathname === item.path
@@ -465,6 +487,57 @@ function AuthenticatedApp() {
             })}
           </div>
           <div className="session-user-controls">
+            <span className="session-live-badge" title="Connected to the restaurant server">
+              <Radio size={13} /> Live
+            </span>
+            <div className="session-alerts">
+              <button
+                type="button"
+                className={'session-bell' + (unread ? ' has-unread' : '')}
+                aria-label={unread ? `${unread} new alerts` : 'Alerts'}
+                aria-expanded={alertsOpen}
+                onClick={() => {
+                  setAlertsOpen(open => !open)
+                  setUnread(0)
+                }}
+              >
+                {unread ? <BellRing size={18} /> : <Bell size={18} />}
+                {unread > 0 && <span className="session-bell-count">{unread > 9 ? '9+' : unread}</span>}
+              </button>
+              {alertsOpen && (
+                <div className="session-alert-panel" role="dialog" aria-label="Recent alerts">
+                  <div className="session-alert-head">
+                    <strong>Alerts</strong>
+                    {alerts.length > 0 && (
+                      <button type="button" onClick={() => setAlerts([])}>
+                        Clear all
+                      </button>
+                    )}
+                    <button type="button" aria-label="Close alerts" onClick={() => setAlertsOpen(false)}>
+                      ×
+                    </button>
+                  </div>
+                  {alerts.length === 0 ? (
+                    <p className="session-alert-empty">Nothing yet. New orders, ready dishes and kitchen calls show up here.</p>
+                  ) : (
+                    <ul>
+                      {alerts.map((event, index) => (
+                        <li key={event.timestamp + index} className={'alert-' + alertTone(event)}>
+                          <span className="session-alert-dot" aria-hidden="true" />
+                          <div>
+                            <p>{event.message}</p>
+                            <small>
+                              {alertTime(event)}
+                              {event.actorName ? ' · ' + event.actorName : ''}
+                            </small>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
             {demoRoles.length > 0 && (
               <label className="role-switcher-label" title="Switch active staff role">
                 <span>Role:</span>
@@ -487,17 +560,22 @@ function AuthenticatedApp() {
               </span>
             )}
             {error && <span role="alert" className="session-error">{error}</span>}
-            <button className="session-logout-btn" onClick={logout}>
-              <LogOut size={13} /> Sign out
+            <button className="session-logout-btn" onClick={logout} aria-label="Sign out">
+              <LogOut size={16} /> <span>Sign out</span>
             </button>
           </div>
         </div>
         <AvailabilityBoard role={user.role} />
         {liveToast && (
-          <div className={'realtime-toast toast-' + liveToast.type.replace(':', '-')} role="status" aria-live="polite">
+          <div
+            className={'realtime-toast toast-' + liveToast.type.replace(':', '-') + ' tone-' + alertTone(liveToast)}
+            role={liveToast.type === 'order:waiter-called' ? 'alert' : 'status'}
+            aria-live={liveToast.type === 'order:waiter-called' ? 'assertive' : 'polite'}
+          >
             <div className="realtime-toast-body">
-              <Bell size={16} />
-              <strong>LIVE UPDATE:</strong>
+              <span className="realtime-toast-icon">
+                <BellRing size={18} />
+              </span>
               <span>{liveToast.message}</span>
             </div>
             <button type="button" onClick={() => setLiveToast(null)} aria-label="Dismiss notification">

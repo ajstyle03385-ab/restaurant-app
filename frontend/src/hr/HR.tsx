@@ -63,7 +63,7 @@ export default function HR({ initialTab = 'today' }: { initialTab?: Tab }) {
     <div className="store-shell embedded hr">
       <header className="store-head">
         <div>
-          <p className="store-eyebrow">HR · ATTENDANCE · PAYROLL</p>
+          <p className="store-eyebrow">HR · Attendance · Payroll</p>
           <h1>HR & Payroll</h1>
           <p className="store-sub">Attendance comes from the fingerprint/face device, the PIN kiosk or a USB file. Late, overtime and salary are worked out automatically.</p>
         </div>

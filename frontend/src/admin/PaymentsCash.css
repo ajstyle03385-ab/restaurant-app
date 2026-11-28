@@ -1,43 +1,683 @@
-.payments-cash{display:flex;flex-direction:column;gap:16px;padding-top:0}
-.payments-cash .module-header-bar{margin-bottom:0}
-.pc-methods{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
-.pc-method{display:flex;flex-direction:column;gap:6px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;font:inherit;color:var(--ink);cursor:pointer}
-.pc-method.total{cursor:default;background:#591429;border-color:#591429;color:#fff}
-.pc-method.total small,.pc-method.total .pc-method-head{color:#e7c9d5}
-.pc-method.active{box-shadow:0 0 0 2px var(--wine)}
-.pc-method-head{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#7c6670}
-.pc-method strong{font-size:24px;font-weight:650}
-.pc-method small{font-size:11.5px;color:var(--muted)}
-.pc-method.cash .pc-method-head svg{color:#15803d}
-.pc-method.card .pc-method-head svg{color:#1d4ed8}
-.pc-method.online .pc-method-head svg{color:#7c3aed}
-.pc-drawer{border-left:4px solid #15803d}
-.pc-drawer-actions{display:flex;gap:8px;align-items:center}
-.pc-drawer-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 12px}
-.pc-drawer-numbers>div{display:flex;flex-direction:column;gap:4px;background:#faf6f8;border-radius:9px;padding:11px 13px}
-.pc-drawer-numbers span{font-size:11px;color:var(--muted);font-weight:600}
-.pc-drawer-numbers strong{font-size:18px}
-.pc-drawer-numbers .pc-in-hand{background:#f0fdf4}
-.pc-drawer-numbers .pc-in-hand strong{font-size:24px;color:#15803d}
-.pc-form{border-radius:10px;padding:14px;margin:4px 0 14px;display:flex;flex-direction:column;gap:10px}
-.pc-form.remove{background:#fef2f2;border:1px solid #fecaca}
-.pc-form.add{background:#f0fdf4;border:1px solid #bbf7d0}
-.store-btn.danger-solid{background:#b91c1c;border-color:#b91c1c}
-.store-btn.danger-solid:hover:not(:disabled){background:#991b1b}
-.pc-title{font-size:15px;margin:0 8px 0 0}
-.pc-badge{font-size:10.5px;font-weight:700;border-radius:20px;padding:3px 9px}
-.pc-badge.cash{background:#f0fdf4;color:#15803d}
-.pc-badge.card{background:#eff6ff;color:#1d4ed8}
-.pc-badge.online{background:#f5f3ff;color:#6d28d9}
-@media (max-width:760px){.pc-drawer-actions{width:100%}.pc-drawer-actions .store-btn{flex:1;justify-content:center}}
-.pc-quick{display:flex;flex-direction:column;gap:6px}
-.pc-quick-row{display:flex;flex-wrap:wrap;gap:6px}
-.pc-chip{border:1px solid #dccbd3;background:#fff;border-radius:20px;padding:7px 13px;font:inherit;font-size:12.5px;font-weight:650;color:#4a1626;cursor:pointer}
-.pc-chip:hover{background:#fff7f9}
-.pc-chip.on{background:#4a1626;border-color:#4a1626;color:#fff}
-.pc-chip.all{border-style:dashed}
-.pc-taxes{display:flex;flex-direction:column;gap:8px;padding:14px 16px}
-.pc-taxes-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.pc-taxes-head span{font-size:20px;font-weight:650;color:#591429}
-.pc-tax-list{display:flex;flex-wrap:wrap;gap:8px}
-.pc-tax-list span{background:#faf6f8;border-radius:20px;padding:5px 12px;font-size:12.5px}
+/*
+  Admin → Payments & Cash.
+  Every colour, radius, shadow and font size comes from index.css.
+  The screen also uses shared classes from Store.css (store-card, store-btn, store-table…);
+  the block at the end restyles those on this screen only.
+*/
+
+.payments-cash {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+.payments-cash .module-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 8px 0 4px;
+  border: 0;
+  background: none;
+}
+
+.payments-cash .module-caption {
+  min-width: 0;
+}
+
+.payments-cash .module-caption h1 {
+  margin: 0;
+  font-family: var(--font);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.payments-cash .module-caption p {
+  margin: 4px 0 0;
+  font-size: var(--fs-md);
+  color: var(--text-2);
+}
+
+/* ---------- Money in, by method ---------- */
+
+.pc-methods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* Four tiles in a row, or two by two: never three and one left over */
+@media (max-width: 1100px) {
+  .pc-methods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.pc-method {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.pc-method:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+}
+
+.pc-method.active,
+button.pc-method.active:hover {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+
+.pc-method-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.pc-method-head svg {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+}
+
+.pc-method.cash .pc-method-head svg {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.pc-method.card .pc-method-head svg {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.pc-method.online .pc-method-head svg {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.pc-method strong {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pc-method small {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pc-method.total {
+  cursor: default;
+}
+
+.pc-method.total strong {
+  color: var(--brand);
+}
+
+/* ---------- Tax collected ---------- */
+
+.pc-taxes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pc-taxes-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.pc-taxes-head strong {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.pc-taxes-head span {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-tax-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pc-tax-list span {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-tax-list b {
+  color: var(--text);
+}
+
+/* ---------- Cash drawer ---------- */
+
+.pc-drawer {
+  border-left-width: 1px;
+}
+
+.pc-drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pc-drawer-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 8px 0 16px;
+}
+
+.pc-drawer-numbers > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.pc-drawer-numbers span {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.pc-drawer-numbers strong {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-drawer-numbers .pc-in-hand {
+  background: var(--ok-soft);
+}
+
+.pc-drawer-numbers .pc-in-hand strong {
+  font-size: var(--fs-xl);
+  color: var(--ok);
+}
+
+/* Add / remove cash: a soft panel inside the drawer card */
+.pc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 4px 0 16px;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--radius);
+}
+
+.pc-form.remove {
+  background: var(--danger-soft);
+}
+
+.pc-form.add {
+  background: var(--surface-2);
+}
+
+.payments-cash .pc-form .store-card-head {
+  align-items: center;
+  flex-wrap: nowrap;
+  margin-bottom: 0;
+}
+
+.pc-form .store-card-head strong {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.pc-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pc-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pc-chip {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.pc-chip:hover {
+  background: var(--surface-2);
+}
+
+.pc-chip.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.pc-chip.all {
+  border-style: dashed;
+}
+
+.payments-cash .store-btn.danger-solid {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-brand);
+}
+
+.payments-cash .store-btn.danger-solid:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger);
+  filter: brightness(0.92);
+}
+
+/* ---------- All payments ---------- */
+
+.pc-title {
+  margin: 0 8px 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.pc-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.pc-badge.cash {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.pc-badge.card {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.pc-badge.online {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+/* ---------- Shared Store.css classes, as they should look on this screen ---------- */
+
+.payments-cash .store-card {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.payments-cash .store-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.payments-cash .store-card-head > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.payments-cash .store-card h2 {
+  margin: 0;
+  font-family: var(--font);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.payments-cash .store-muted {
+  margin: 4px 0 0;
+  max-width: 76ch;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.payments-cash .store-muted.pad {
+  padding: 24px 0 8px;
+}
+
+.payments-cash .store-segment {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.payments-cash .store-segment::-webkit-scrollbar {
+  display: none;
+}
+
+.payments-cash .store-segment button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.payments-cash .store-segment button.active {
+  background: var(--surface);
+  color: var(--brand);
+  box-shadow: var(--shadow-sm);
+}
+
+.payments-cash .store-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.payments-cash .store-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.payments-cash .store-btn:hover:not(:disabled) {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+}
+
+.payments-cash .store-btn.ghost {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.payments-cash .store-btn.ghost:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
+.payments-cash .icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+}
+
+.payments-cash .icon-btn:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.payments-cash .store-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  max-width: 340px;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-3);
+}
+
+.store-shell.payments-cash .store-search input {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+
+.payments-cash .store-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.payments-cash .store-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.payments-cash .store-field.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.payments-cash .store-field > span,
+.payments-cash .store-label {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.store-shell.payments-cash .store-field input,
+.store-shell.payments-cash .store-field select {
+  height: var(--tap);
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+.store-shell.payments-cash .store-field input.invalid {
+  border-color: var(--danger);
+}
+
+.payments-cash .store-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.payments-cash .store-alert,
+.payments-cash .store-error {
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.payments-cash .store-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.payments-cash .store-table-wrap {
+  margin: 0;
+  overflow-x: auto;
+}
+
+.payments-cash .store-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+
+.payments-cash .store-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.payments-cash .store-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.payments-cash .store-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.payments-cash .store-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.payments-cash .store-table td small {
+  display: inline;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+.payments-cash .plus {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 760px) {
+  .payments-cash .pc-periods {
+    width: 100%;
+  }
+
+  .pc-drawer-actions {
+    width: 100%;
+  }
+
+  .pc-drawer-actions .store-btn {
+    flex: 1;
+  }
+
+  .payments-cash .store-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .pc-methods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .pc-method {
+    padding: 14px;
+  }
+
+  .pc-method strong {
+    font-size: var(--fs-lg);
+  }
+
+  .payments-cash .store-card {
+    padding: 16px;
+  }
+
+  .payments-cash .store-form-actions .spacer {
+    display: none;
+  }
+
+  .payments-cash .store-form-actions .store-btn {
+    flex: 1;
+  }
+}

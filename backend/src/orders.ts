@@ -6,6 +6,8 @@ import {
   createOrder,
   advanceOrder,
   toggleOrderItemReady,
+  callWaiterForItem,
+  cancelOrder,
   requestOrderBill,
   addItemsToOrder,
   payOrder,
@@ -55,6 +57,8 @@ ordersRouter.use(
     '/orders',
     '/orders/:id/advance',
     '/orders/:id/toggle-item',
+    '/orders/:id/call-waiter',
+    '/orders/:id/cancel',
     '/orders/:id/request-bill',
     '/orders/:id/add-items',
     '/orders/:id/pay',
@@ -215,6 +219,8 @@ ordersRouter.post(
     '/orders',
     '/orders/:id/advance',
     '/orders/:id/toggle-item',
+    '/orders/:id/call-waiter',
+    '/orders/:id/cancel',
     '/orders/:id/request-bill',
     '/orders/:id/add-items',
     '/orders/:id/pay',
@@ -274,6 +280,40 @@ ordersRouter.post(
           status: order.status,
           actorName: actor.name,
           actorRole: actor.role,
+        })
+      } else if (req.path.endsWith('/call-waiter')) {
+        const { order, line } = callWaiterForItem(state, id, req.body, actor)
+        result = order
+        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
+        store.exec('COMMIT')
+        const place = `${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()})`
+        broadcastEvent({
+          type: 'order:waiter-called',
+          // The waiter must act; owner and manager see it too so a missed call is noticed.
+          audience: ['waiter', 'owner', 'manager'],
+          orderId: order.id,
+          itemId: line.id,
+          table: order.table,
+          status: order.status,
+          actorName: actor.name,
+          actorRole: actor.role,
+          message: `PICK UP NOW: ${line.qty}× ${line.name} for ${place}${order.waiterName ? ' — ' + order.waiterName : ''}`,
+        })
+      } else if (req.path.endsWith('/cancel')) {
+        const record = cancelOrder(state, id, req.body, actor)
+        result = record
+        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
+        store.exec('COMMIT')
+        const order = record.order
+        broadcastEvent({
+          type: 'order:cancelled',
+          orderId: order.id,
+          table: order.table,
+          status: record.stage,
+          stations: Object.keys(order.stations || {}),
+          actorName: actor.name,
+          actorRole: actor.role,
+          message: `CANCELLED: ${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()}) by ${actor.name} — ${record.reason}. Stop cooking it.`,
         })
       } else if (req.path.endsWith('/request-bill')) {
         const order = requestOrderBill(state, id, req.body, actor)

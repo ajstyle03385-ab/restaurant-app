@@ -1,67 +1,290 @@
-.availability-strip{position:relative;display:flex;align-items:center;gap:10px;padding:7px 20px;font-size:12px;border-bottom:1px solid #0000001a;flex-wrap:wrap}
-.availability-strip.all-ok{background:#f0fdf4;color:#166534}
-.availability-strip.has-low{background:#fffbeb;color:#78350f}
-.availability-strip.has-out{background:#fef2f2;color:#7f1d1d}
-.availability-ok{display:inline-flex;align-items:center;gap:6px;font-weight:600}
-.availability-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
-.avail-chip{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:4px 10px;font-size:11.5px;white-space:nowrap}
-.avail-chip.out{background:#dc2626;color:#fff;animation:avail-pulse 2.4s ease-in-out infinite}
-.avail-chip.low{background:#f59e0b;color:#3b1d00}
-.avail-chip em{font-style:normal;opacity:.85}
-@keyframes avail-pulse{50%{box-shadow:0 0 0 4px #dc262633}}
-.availability-manage{margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:1px solid #00000026;background:#fff;color:#4a1626;border-radius:7px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
-.availability-manage:hover{background:#fff7f9}
+/* The "which dishes are finished or running low" strip under the top bar, and its manage dialog. */
+.availability-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 6px 16px;
+  font-size: var(--fs-sm);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+}
+.availability-strip.has-low { background: var(--warn-soft); color: var(--warn); }
+.availability-strip.has-out { background: var(--danger-soft); color: var(--danger); }
+.availability-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--ok);
+}
+.availability-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.avail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--radius-pill);
+  padding: 4px 11px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.avail-chip.out {
+  background: var(--danger);
+  color: #fff;
+  animation: avail-pulse 2.4s ease-in-out infinite;
+}
+.avail-chip.low {
+  background: var(--surface);
+  color: var(--warn);
+  border: 1px solid currentColor;
+}
+.avail-chip em { font-style: normal; font-weight: 500; opacity: 0.9; }
+@keyframes avail-pulse {
+  50% { box-shadow: 0 0 0 4px rgba(192, 38, 45, 0.2); }
+}
+.availability-manage {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.availability-manage:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
 
-.availability-overlay{position:fixed;inset:0;z-index:1200;background:#1a0a10a8;display:flex;align-items:flex-start;justify-content:center;padding:40px 14px;overflow-y:auto}
-.availability-panel{background:#fff;color:#39252d;border-radius:14px;width:min(720px,100%);padding:20px;box-shadow:0 20px 60px #0000004d;font-size:13px}
-.availability-panel header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
-.availability-panel h2{margin:0;font-size:19px;font-family:Georgia,serif;font-weight:400}
-.availability-panel header p{margin:4px 0 0;color:#89767d;font-size:12px}
-.availability-close{border:0;background:#f4ecf0;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#4a1626;flex-shrink:0}
-.availability-search{display:flex;align-items:center;gap:7px;border:1px solid #e3d3db;border-radius:8px;padding:0 10px;margin:14px 0 10px}
-.availability-search input{border:0;outline:0;padding:10px 0;font:inherit;width:100%}
-.availability-error{color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 11px;margin:6px 0}
-.availability-muted{color:#89767d;padding:12px 0}
-.availability-list{list-style:none;margin:0;padding:0;max-height:62vh;overflow-y:auto}
-.availability-list li{border-top:1px solid #f1e6eb;padding:9px 2px}
-.availability-list li.out{background:#fff5f5}
-.availability-list li.low{background:#fffcf2}
-.availability-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.availability-name{display:flex;flex-direction:column;min-width:0}
-.availability-name small{color:#89767d;font-size:11px}
-.availability-actions{display:inline-flex;border:1px solid #e3d3db;border-radius:8px;overflow:hidden}
-.availability-actions .seg{border:0;background:#fff;padding:8px 12px;font-size:12px;font-weight:650;color:#6b5560;cursor:pointer;border-left:1px solid #e3d3db}
-.availability-actions .seg:first-child{border-left:0}
-.availability-actions .seg:disabled{cursor:default}
-.availability-actions .seg.ok.on{background:#16a34a;color:#fff}
-.availability-actions .seg.low.on{background:#f59e0b;color:#3b1d00}
-.availability-actions .seg.out.on{background:#dc2626;color:#fff}
-.availability-actions .seg:not(.on):not(:disabled):hover{background:#f8f1f4}
-.availability-form{margin-top:9px;border-radius:9px;padding:11px;display:flex;flex-direction:column;gap:8px}
-.availability-form.out{background:#fef2f2;border:1px solid #fecaca}
-.availability-form.low{background:#fffbeb;border:1px solid #fde68a}
-.availability-form p{margin:0;font-weight:700;display:flex;align-items:center;gap:6px}
-.availability-form label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:#6b5560}
-.availability-form input{font:inherit;border:1px solid #dccbd3;border-radius:7px;padding:8px 10px;background:#fff}
-.availability-form input[type=number]{width:120px}
-.reason-chips{display:flex;flex-wrap:wrap;gap:6px}
-.reason-chips button{border:1px solid #dccbd3;background:#fff;border-radius:20px;padding:5px 10px;font-size:11.5px;cursor:pointer;color:#4a1626}
-.reason-chips button.on{background:#4a1626;color:#fff;border-color:#4a1626}
-.availability-form-actions{display:flex;justify-content:flex-end;gap:8px}
-.availability-form-actions button{border:1px solid #dccbd3;background:#fff;border-radius:7px;padding:8px 14px;font-weight:650;cursor:pointer}
-.availability-form-actions .confirm{background:#681a32;border-color:#681a32;color:#fff}
-.availability-form.out .confirm{background:#dc2626;border-color:#dc2626}
-.availability-form-actions .confirm:disabled{opacity:.6}
+.availability-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(20, 16, 24, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 14px;
+  overflow-y: auto;
+}
+.availability-panel {
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-lg);
+  width: min(720px, 100%);
+  padding: 22px;
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-sm);
+}
+.availability-panel header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+.availability-panel h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.availability-panel header p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.availability-close {
+  border: 0;
+  background: var(--surface-3);
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.availability-close:hover { color: var(--text); }
+.availability-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--tap);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 12px;
+  margin: 16px 0 10px;
+  color: var(--text-3);
+}
+.availability-search:focus-within { border-color: var(--brand); }
+.availability-search input {
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  width: 100%;
+  height: 100%;
+}
+.availability-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin: 6px 0;
+}
+.availability-muted { color: var(--text-3); padding: 12px 0; }
+.availability-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+.availability-list li {
+  border-top: 1px solid var(--line);
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+}
+.availability-list li.out { background: var(--danger-soft); }
+.availability-list li.low { background: var(--warn-soft); }
+.availability-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.availability-name { display: flex; flex-direction: column; min-width: 0; }
+.availability-name strong { font-size: var(--fs-md); font-weight: 600; }
+.availability-name small { color: var(--text-2); font-size: var(--fs-xs); }
+.availability-actions {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+}
+.availability-actions .seg {
+  border: 0;
+  background: transparent;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.availability-actions .seg:disabled { cursor: default; opacity: 1; }
+.availability-actions .seg.ok.on { background: var(--ok); color: #fff; }
+.availability-actions .seg.low.on { background: var(--warn); color: #fff; }
+.availability-actions .seg.out.on { background: var(--danger); color: #fff; }
+.availability-actions .seg:not(.on):not(:disabled):hover { background: var(--surface); color: var(--text); }
+.availability-form {
+  margin-top: 10px;
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+}
+.availability-form p {
+  margin: 0;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.availability-form.out p { color: var(--danger); }
+.availability-form.low p { color: var(--warn); }
+.availability-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.availability-form input {
+  height: var(--tap);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+.availability-form input[type='number'] { width: 130px; }
+.reason-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.reason-chips button {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: var(--radius-pill);
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+.reason-chips button.on {
+  background: var(--brand);
+  color: var(--on-brand);
+  border-color: var(--brand);
+}
+.availability-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.availability-form-actions button {
+  min-height: var(--tap);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  padding: 0 16px;
+  font-weight: 600;
+}
+.availability-form-actions .confirm {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+.availability-form.out .confirm { background: var(--danger); border-color: var(--danger); }
 
-/* Menu cards on waiter tablet and POS */
-.dish-unavailable{opacity:.55;filter:grayscale(.7);cursor:not-allowed !important;position:relative}
-.dish-status-tag{display:inline-flex;align-items:center;gap:4px;border-radius:5px;padding:2px 7px;font-size:10.5px;font-weight:800;letter-spacing:.3px;text-transform:uppercase}
-.dish-status-tag.out{background:#dc2626;color:#fff}
-.dish-status-tag.low{background:#f59e0b;color:#3b1d00}
+/* Menu cards on the waiter tablet and POS */
+.dish-unavailable {
+  opacity: 0.55;
+  filter: grayscale(0.7);
+  cursor: not-allowed !important;
+  position: relative;
+}
+.dish-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-pill);
+  padding: 2px 9px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.dish-status-tag.out { background: var(--danger-soft); color: var(--danger); }
+.dish-status-tag.low { background: var(--warn-soft); color: var(--warn); }
 
-@media (max-width:700px){
-  .availability-strip{padding:7px 12px}
-  .availability-manage{margin-left:0;width:100%;justify-content:center}
-  .availability-row{flex-direction:column;align-items:stretch}
-  .availability-actions{display:grid;grid-template-columns:repeat(3,1fr)}
+@media (max-width: 700px) {
+  .availability-strip { padding: 6px 12px; }
+  .availability-manage { margin-left: auto; }
+  .availability-overlay { padding: 0; align-items: flex-end; }
+  .availability-panel { border-radius: var(--radius-lg) var(--radius-lg) 0 0; max-height: 92dvh; overflow-y: auto; }
+  .availability-row { flex-direction: column; align-items: stretch; }
+  .availability-actions { display: grid; grid-template-columns: repeat(3, 1fr); }
 }

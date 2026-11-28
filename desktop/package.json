@@ -1,0 +1,55 @@
+{
+  "name": "restaurant-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Restaurant Manager for Windows: runs the restaurant server on the counter PC",
+  "author": "Restaurant Manager",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node scripts/make-icon.mjs",
+    "prepare:app": "node scripts/prepare.mjs",
+    "dist": "node scripts/prepare.mjs && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.restaurantmanager.desktop",
+    "productName": "Restaurant Manager",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.cjs",
+      "setup.html",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "stage/backend",
+        "to": "backend"
+      },
+      {
+        "from": "stage/frontend-dist",
+        "to": "frontend-dist"
+      }
+    ],
+    "afterPack": "scripts/after-pack.cjs",
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Restaurant Manager"
+    }
+  }
+}

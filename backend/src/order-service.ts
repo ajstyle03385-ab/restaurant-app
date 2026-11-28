@@ -61,6 +61,22 @@ export type Order = Omit<z.infer<typeof orderInput>, 'lines'> & {
   billRequested?: boolean
   billRequestedAt?: string
   readyItems?: number[]
+  /**
+   * Dishes the kitchen rang the bell for ("come and take this now"), by line id → when it was last rung.
+   * Ringing again updates the time, so the waiter is alerted again.
+   */
+  calls?: Record<string, string>
+}
+
+/** A cancelled order: taken out of the live orders (and so out of sales and reports) and kept here for the record. */
+export type CancelledOrder = {
+  order: Order
+  reason: string
+  cancelledAt: string
+  by: string
+  byRole: string
+  /** How far the kitchen had got when it was cancelled. */
+  stage: Order['status']
 }
 
 export type Payment = {
@@ -106,6 +122,8 @@ export function calculateTaxes(taxableCents: number, taxes: z.infer<typeof taxIn
 export type State = {
   orders: Order[]
   payments: Payment[]
+  /** Cancelled orders, newest first. They are no longer in `orders`. */
+  cancelled?: CancelledOrder[]
   workspace?: Record<string, unknown>
   /** Live "86 board": dishes the kitchen/store marked as running low or finished. Missing = available. */
   availability?: Record<string, Availability>
@@ -334,6 +352,10 @@ export function createOrder(state: State, body: unknown, actor: Actor, soldOut: 
     }
     return existing
   }
+  // A tablet that retries a send after the order was cancelled must not bring it back.
+  if (state.cancelled?.some(record => record.order.id === input.id)) {
+    throw new ServiceError(409, 'This order was cancelled. Start a new order.')
+  }
   if (input.mode === 'Dine-in' && !input.table.trim()) {
     throw new ServiceError(400, 'Choose a table.')
   }
@@ -456,11 +478,73 @@ export function toggleOrderItemReady(state: State, id: string, body: unknown, ac
   const current = new Set(order.readyItems || [])
   if (current.has(lineId)) {
     current.delete(lineId)
+    // A dish that is not done any more is not waiting for the waiter either.
+    if (order.calls) delete order.calls[String(lineId)]
   } else {
     current.add(lineId)
   }
   order.readyItems = [...current]
   return order
+}
+
+/**
+ * Kitchen rings the bell for one finished dish: "waiter, take this to the table now". Used for dishes that
+ * should not wait for the rest of the order (cook-first dishes, Rush and VIP orders, or anything getting cold).
+ * The dish is ticked as done if it was not already. Ringing again alerts the waiter again.
+ */
+export function callWaiterForItem(state: State, id: string, body: unknown, actor: Actor): { order: Order; line: OrderLine } {
+  allow(actor, ['kitchen'])
+  const { lineId } = z.object({ lineId: z.number().int() }).parse(body)
+  const order = state.orders.find(o => o.id === id)
+  if (!order) throw new ServiceError(404, 'Order not found.')
+  if (order.status === 'Completed') throw new ServiceError(409, 'This order is already served.')
+  const line = order.lines.find(l => l.id === lineId)
+  if (!line) throw new ServiceError(400, 'Item not found in order.')
+  const tickets = ensureTickets(order)
+  const mine = actorStations(state, actor)
+  if (mine && !mine.has(lineStation(line))) {
+    throw new ServiceError(403, 'This dish belongs to another kitchen station.')
+  }
+  if (tickets[lineStation(line)]?.status === 'New') {
+    throw new ServiceError(409, 'Start preparing this ticket before calling the waiter.')
+  }
+  const ready = new Set(order.readyItems || [])
+  ready.add(lineId)
+  order.readyItems = [...ready]
+  order.calls = { ...order.calls, [String(lineId)]: new Date().toISOString() }
+  return { order, line }
+}
+
+/**
+ * Cancels an order with a reason. The waiter who took the order (or the owner / a manager) can cancel it until
+ * it has been served; after that only the owner or a manager can. A paid order can not be cancelled.
+ * The order leaves the live list, so the kitchen stops cooking it and it is not billed or counted in sales,
+ * and it is kept in `state.cancelled` with who cancelled it, when, why and how far the kitchen had got.
+ */
+export function cancelOrder(state: State, id: string, body: unknown, actor: Actor): CancelledOrder {
+  allow(actor, ['waiter'])
+  const parsed = z.object({ reason: z.string().trim().min(3).max(200) }).safeParse(body)
+  if (!parsed.success) throw new ServiceError(400, 'Give a reason for cancelling (at least 3 letters).')
+  const order = state.orders.find(o => o.id === id)
+  if (!order) throw new ServiceError(404, 'Order not found. It may already be cancelled.')
+  if (state.payments.some(p => p.orderId === id)) {
+    throw new ServiceError(409, 'This order is already paid and can not be cancelled.')
+  }
+  if (actor.role === 'waiter') {
+    if (order.waiterId !== actor.id) throw new ServiceError(403, 'This order belongs to another waiter.')
+    if (order.status === 'Completed') throw new ServiceError(403, 'This order is already served. Ask the manager to cancel it.')
+  }
+  const record: CancelledOrder = {
+    order,
+    reason: parsed.data.reason,
+    cancelledAt: new Date().toISOString(),
+    by: actor.name,
+    byRole: actor.role,
+    stage: order.status,
+  }
+  state.orders = state.orders.filter(o => o.id !== id)
+  state.cancelled = [record, ...(state.cancelled || [])]
+  return record
 }
 
 export function requestOrderBill(state: State, id: string, body: unknown, actor: Actor): Order {

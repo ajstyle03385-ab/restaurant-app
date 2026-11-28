@@ -1,23 +1,34 @@
 import { refreshOrders, sendToKitchen, subscribeRealtime } from './admin/service'
 import { useRef, useEffect, useState } from 'react'
 import { usePayments } from './admin/usePayments'
-import { Link } from 'react-router-dom'
 import { money, initialData, type Order } from './admin/model'
 import { loadDemoWorkspace } from './admin/demo-data'
 import { bookingsForTable, bookingSuffix } from './admin/bookings'
 import {
-  UtensilsCrossed,
-  LayoutGrid,
-  ClipboardList,
-  Search,
-  Plus,
-  Minus,
   ArrowRight,
+  Beef,
   ChefHat,
-  ShoppingBag,
-  Trash2,
+  ClipboardList,
+  Coffee,
+  CupSoda,
+  Drumstick,
+  Fish,
   Flame,
+  IceCreamCone,
+  LayoutGrid,
+  Minus,
+  Pizza,
+  Plus,
+  Salad,
+  Sandwich,
+  Search,
+  ShoppingBag,
+  Soup,
   Sparkles,
+  Trash2,
+  Utensils,
+  X,
+  type LucideIcon,
 } from 'lucide-react'
 import './App.css'
 import { availabilityMap, useAvailability } from './admin/availability'
@@ -25,6 +36,23 @@ import { availabilityMap, useAvailability } from './admin/availability'
 type Line = Order['lines'][number]
 
 const QUICK_NOTES = ['Less spicy', 'Extra spicy', 'No onions', 'Sauce on side', 'Well done', 'Allergy alert']
+const ALL = 'All items'
+
+/** A fitting icon for a menu category, guessed from its name; the admin can name categories anything. */
+const CATEGORY_ICONS: [RegExp, LucideIcon][] = [
+  [/burger|beef|steak|grill|bbq|kebab|karahi/i, Beef],
+  [/pizza/i, Pizza],
+  [/salad|veg/i, Salad],
+  [/sandwich|wrap|roll/i, Sandwich],
+  [/soup/i, Soup],
+  [/chicken|wing|starter|appeti/i, Drumstick],
+  [/fish|sea|prawn/i, Fish],
+  [/coffee|tea|chai|hot/i, Coffee],
+  [/drink|beverage|juice|shake|soda|cold/i, CupSoda],
+  [/dessert|sweet|ice/i, IceCreamCone],
+]
+const categoryIcon = (name: string): LucideIcon =>
+  name === ALL ? LayoutGrid : CATEGORY_ICONS.find(([pattern]) => pattern.test(name))?.[1] || Utensils
 
 export default function App() {
   const { payments } = usePayments()
@@ -39,11 +67,10 @@ export default function App() {
       price: Number(item.values.price),
       detail: item.values.detail,
       photo: item.values.photo,
-      icon: '🍽️',
     }))
   const tables = (adminData.records.tables || []).filter(item => !item.archived)
   const [view, setView] = useState<'pos' | 'orders'>('pos')
-  const [category, setCategory] = useState('All items')
+  const [category, setCategory] = useState(ALL)
   const [search, setSearch] = useState('')
   const [lines, setLines] = useState<Line[]>([])
   const [mode, setMode] = useState<Order['mode']>('Dine-in')
@@ -55,6 +82,8 @@ export default function App() {
   const pendingId = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  /** On phones the order panel is a sheet that slides up over the menu. */
+  const [cartOpen, setCartOpen] = useState(false)
 
   useEffect(() => {
     async function refresh() {
@@ -88,6 +117,11 @@ export default function App() {
   const occupiedTables = new Set(
     orders.filter(o => o.mode === 'Dine-in' && !payments.some(p => p.orderId === o.id)).map(o => o.table)
   )
+  const categories = [ALL, ...new Set(menu.map(item => item.category))]
+  const shown = menu.filter(
+    item => (category === ALL || item.category === category) && item.name.toLowerCase().includes(search.toLowerCase())
+  )
+  const qtyOf = (id: number) => lines.find(line => line.id === id)?.qty || 0
 
   function add(item: (typeof menu)[number]) {
     if (busy) return
@@ -155,9 +189,8 @@ export default function App() {
       setLines([])
       setNote('')
       setPriority('Normal')
-      setMessage(
-        `Order sent to Kitchen KDS (${mode === 'Dine-in' ? 'Table ' + table : 'Takeaway'}). Waiter Tablet & Cashier are synced!`
-      )
+      setCartOpen(false)
+      setMessage(`Order sent to the kitchen (${mode === 'Dine-in' ? 'Table ' + table : 'Takeaway'}).`)
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Order was not confirmed. Retry without creating a duplicate.')
     } finally {
@@ -165,340 +198,137 @@ export default function App() {
     }
   }
 
+  const statusWord = (order: Order) => (order.status === 'Completed' ? 'Served' : order.status === 'New' ? 'Sent' : order.status)
+  const placeOf = (order: Order) => (order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway')
+
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-icon">
-            <UtensilsCrossed size={23} />
-          </span>
-          <div>
-            {adminData.settings.name.toUpperCase()}
-            <small>POS & TABLET TERMINAL</small>
+    <div className={'pos' + (cartOpen ? ' pos-cart-open' : '')}>
+      <main className="pos-main">
+        <div className="pos-top">
+          <div className="pos-title">
+            <h1>{view === 'pos' ? 'Menu' : 'Orders'}</h1>
+            <p>{adminData.settings.name}</p>
           </div>
-        </div>
-        <div className="branch">
-          <span className="live-dot" /> Main branch <small>Real-time connected POS</small>
-        </div>
-        <p className="nav-label">STATIONS</p>
-        <Link className="nav" to="/waiter">
-          → Waiter Tablet Station
-        </Link>
-        <Link className="nav" to="/kitchen">
-          → Kitchen Display (KDS)
-        </Link>
-        <Link className="nav" to="/cashier">
-          → Cashier & Billing
-        </Link>
-        <nav>
-          <button className={view === 'pos' ? 'nav active' : 'nav'} onClick={() => setView('pos')}>
-            <LayoutGrid size={19} /> Point of sale <span>01</span>
-          </button>
-          <button className={view === 'orders' ? 'nav active' : 'nav'} onClick={() => setView('orders')}>
-            <ClipboardList size={19} /> Live Order Board <span>{active.length}</span>
-          </button>
-        </nav>
-        <div className="sidebar-note">
-          <ChefHat size={28} />
-          <strong>Connected Service Flow.</strong>
-          <p>Tablet / POS → Kitchen KDS → Waiter Serve → Cashier Bill → Admin Reports.</p>
-        </div>
-      </aside>
-      <main>
-        <header>
-          <div className="breadcrumb">
-            Workspace <span>/</span> {view === 'pos' ? 'Point of sale' : 'Orders'}
+          <div className="pos-seg" role="tablist" aria-label="POS view">
+            <button role="tab" aria-selected={view === 'pos'} className={view === 'pos' ? 'on' : ''} onClick={() => setView('pos')}>
+              <LayoutGrid size={17} /> Menu
+            </button>
+            <button role="tab" aria-selected={view === 'orders'} className={view === 'orders' ? 'on' : ''} onClick={() => setView('orders')}>
+              <ClipboardList size={17} /> Orders
+              {active.length > 0 && <span className="pos-count">{active.length}</span>}
+            </button>
           </div>
-          <span className="demo-pill">
-            <span className="live-dot" /> Live Socket Sync
-          </span>
-        </header>
-        <div className="page-heading">
-          <div>
-            <p className="eyebrow">LET’S GET SERVICE STARTED</p>
-            <h1>{view === 'pos' ? 'Point of sale' : 'Live order board'}</h1>
-            <p>
-              {view === 'pos'
-                ? 'Good food. Great service. Every order streams straight to the kitchen.'
-                : 'Keep every order moving, from kitchen stove to table and cashier.'}
-            </p>
-          </div>
-          <div className="active-count">
-            <strong>{active.length.toString().padStart(2, '0')}</strong>
-            <span>active orders</span>
-          </div>
+          {view === 'pos' && (
+            <label className="pos-search">
+              <Search size={19} />
+              <input aria-label="Search menu" placeholder="Search dishes…" value={search} onChange={e => setSearch(e.target.value)} />
+              {search && (
+                <button type="button" aria-label="Clear search" onClick={() => setSearch('')}>
+                  <X size={16} />
+                </button>
+              )}
+            </label>
+          )}
         </div>
-        <div className="demo-banner">
-          Menu & tables synced with Admin · Orders stream live to Kitchen KDS & Waiter Tablet · Billing in Cashier
-        </div>
+
         {message && (
-          <div role="status" className="notice">
-            {message}
+          <div role="status" className="pos-notice">
+            <span>{message}</span>
             <button aria-label="Dismiss message" onClick={() => setMessage('')}>
-              ×
+              <X size={16} />
             </button>
           </div>
         )}
-        {view === 'pos' ? (
-          <div className="pos-layout">
-            <section className="menu-section">
-              <div className="section-top">
-                <h2>
-                  Explore the menu <span>{menu.length} items</span>
-                </h2>
-                <label className="search">
-                  <Search size={18} />
-                  <input
-                    aria-label="Search menu"
-                    placeholder="Search menu…"
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                  />
-                </label>
-              </div>
-              <div className="categories">
-                {['All items', ...new Set(menu.map(item => item.category))].map(cat => (
-                  <button
-                    key={cat}
-                    className={category === cat ? 'selected' : ''}
-                    onClick={() => setCategory(cat)}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-              <div className="menu-grid">
-                {menu
-                  .filter(
-                    item =>
-                      (category === 'All items' || item.category === category) &&
-                      item.name.toLowerCase().includes(search.toLowerCase())
-                  )
-                  .map(item => (
-                    <button
-                      className={'menu-card' + (board.get(item.id)?.status === 'out' ? ' dish-unavailable' : '')}
-                      key={item.id}
-                      onClick={() => add(item)}
-                      aria-disabled={board.get(item.id)?.status === 'out'}
-                      aria-label={(board.get(item.id)?.status === 'out' ? 'Finished: ' : 'Add ') + item.name}
-                    >
-                      <div className={'food-art tone-' + item.id}>
-                        {item.photo ? (
-                          <img className="menu-item-photo" src={item.photo} alt={item.name} loading="lazy" />
-                        ) : (
-                          <span aria-hidden="true">{item.icon}</span>
-                        )}
-                        <span className="food-category">{item.category}</span>
-                      </div>
-                      <div className="food-content">
-                        <h3>{item.name}</h3>
-                        {board.get(item.id) && (
-                          <span className={'dish-status-tag ' + board.get(item.id)!.status}>
-                            {board.get(item.id)!.status === 'out' ? 'Finished' : board.get(item.id)!.portions ? `Only ${board.get(item.id)!.portions} left` : 'Running low'}
-                          </span>
-                        )}
-                        <p>{item.detail}</p>
-                        <div className="food-bottom">
-                          <strong>{money(item.price)}</strong>
-                          <span className="add-icon">
-                            <Plus size={18} />
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-              </div>
-              {!menu.some(
-                item =>
-                  (category === 'All items' || item.category === category) &&
-                  item.name.toLowerCase().includes(search.toLowerCase())
-              ) && <div className="empty">No items found. Try another search or category.</div>}
-              <p className="menu-hint">Select any item to add it to the current order.</p>
-            </section>
-            <aside className="cart">
-              <div className="cart-heading">
-                <div>
-                  <h2>Current order</h2>
-                  <p>{count} items selected</p>
-                </div>
-                <ShoppingBag size={22} />
-              </div>
-              <div className="mode-tabs">
-                {(['Dine-in', 'Takeaway'] as const).map(option => (
-                  <button
-                    key={option}
-                    className={mode === option ? 'selected' : ''}
-                    onClick={() => setMode(option)}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-              {mode === 'Dine-in' && (
-                <>
-                  <label className="table-label">
-                    Table
-                    <select value={table} onChange={e => setTable(e.target.value)}>
-                      <option value="">Select a table</option>
-                      {tables.map(item => (
-                        <option key={item.id} value={item.values.name}>
-                          Table {item.values.name} ({item.values.area} ·{' '}
-                          {occupiedTables.has(item.values.name) ? 'Active' : 'Free'})
-                          {bookingSuffix(bookingsForTable(adminData.records.reservations, item.values.name))}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="table-label" style={{ marginTop: 8 }}>
-                    Guests
-                    <input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={guests}
-                      onChange={e => setGuests(Math.max(1, Number(e.target.value) || 1))}
-                      style={{
-                        width: 80,
-                        padding: '6px 8px',
-                        border: '1px solid #e6dfe2',
-                        borderRadius: 6,
-                        fontSize: 11,
-                      }}
-                    />
-                  </label>
-                </>
-              )}
-              <div className="mode-tabs" style={{ marginTop: 10 }}>
-                {(['Normal', 'Rush', 'VIP'] as const).map(p => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={priority === p ? 'selected' : ''}
-                    onClick={() => setPriority(p)}
-                  >
-                    {p === 'Rush' && <Flame size={11} style={{ display: 'inline', marginRight: 3 }} />}
-                    {p === 'VIP' && <Sparkles size={11} style={{ display: 'inline', marginRight: 3 }} />}
-                    {p}
-                  </button>
-                ))}
-              </div>
 
-              <div className="cart-lines">
-                {!lines.length ? (
-                  <div className="empty-cart">
-                    <ShoppingBag size={34} />
-                    <h3>A fresh start</h3>
-                    <p>
-                      Add something delicious
-                      <br />
-                      from the menu to begin.
-                    </p>
-                  </div>
-                ) : (
-                  lines.map(line => (
-                    <div className="cart-line" key={line.id}>
-                      <div>
-                        <strong>{line.name}</strong>
-                        <small>{money(line.price)} each</small>
-                        <div className="quantity">
-                          <button aria-label={'Decrease ' + line.name} onClick={() => quantity(line.id, -1)}>
-                            <Minus size={13} />
-                          </button>
-                          <span>{line.qty}</span>
-                          <button aria-label={'Increase ' + line.name} onClick={() => quantity(line.id, 1)}>
-                            <Plus size={13} />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="line-end">
-                        <strong>{money(line.qty * line.price)}</strong>
-                        <button
-                          aria-label={'Remove ' + line.name}
-                          onClick={() => setLines(lines.filter(item => item.id !== line.id))}
-                        >
-                          <Trash2 size={15} />
+        {view === 'pos' ? (
+          <>
+            <div className="pos-cats" role="tablist" aria-label="Menu categories">
+              {categories.map(cat => {
+                const Icon = categoryIcon(cat)
+                const items = cat === ALL ? menu.length : menu.filter(item => item.category === cat).length
+                return (
+                  <button key={cat} role="tab" aria-selected={category === cat} className={'pos-cat' + (category === cat ? ' on' : '')} onClick={() => setCategory(cat)}>
+                    <Icon size={26} strokeWidth={1.6} />
+                    <strong>{cat === ALL ? 'All' : cat}</strong>
+                    <small>
+                      {items} {items === 1 ? 'item' : 'items'}
+                    </small>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="pos-grid">
+              {shown.map(item => {
+                const stock = board.get(item.id)
+                const out = stock?.status === 'out'
+                const qty = qtyOf(item.id)
+                const Icon = categoryIcon(item.category)
+                return (
+                  <article key={item.id} className={'pos-card' + (qty ? ' in-cart' : '') + (out ? ' dish-unavailable' : '')}>
+                    <div className="pos-card-art">
+                      {item.photo ? <img src={item.photo} alt="" loading="lazy" /> : <Icon size={44} strokeWidth={1.3} aria-hidden="true" />}
+                      {stock && (
+                        <span className={'dish-status-tag ' + stock.status}>
+                          {out ? 'Finished' : stock.portions ? `Only ${stock.portions} left` : 'Running low'}
+                        </span>
+                      )}
+                    </div>
+                    <h3>{item.name}</h3>
+                    {item.detail && <p>{item.detail}</p>}
+                    <div className="pos-card-meta">
+                      <strong>{money(item.price)}</strong>
+                      <span>{item.category}</span>
+                    </div>
+                    {qty ? (
+                      <div className="pos-stepper">
+                        <button aria-label={'One less ' + item.name} onClick={() => quantity(item.id, -1)}>
+                          <Minus size={18} />
+                        </button>
+                        <span aria-live="polite">{qty}</span>
+                        <button aria-label={'One more ' + item.name} onClick={() => add(item)}>
+                          <Plus size={18} />
                         </button>
                       </div>
-                    </div>
-                  ))
-                )}
+                    ) : (
+                      <button className="pos-add" onClick={() => add(item)} aria-disabled={out} aria-label={(out ? 'Finished: ' : 'Add ') + item.name}>
+                        {out ? 'Finished' : 'Add to order'}
+                      </button>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+            {!shown.length && (
+              <div className="pos-empty">
+                <Search size={30} />
+                <h2>No dishes found</h2>
+                <p>Try another search or category.</p>
               </div>
-
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 10 }}>
-                {QUICK_NOTES.map(chip => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => appendQuickNote(chip)}
-                    style={{
-                      fontSize: 10,
-                      padding: '3px 7px',
-                      borderRadius: 12,
-                      border: '1px solid #e6dfe2',
-                      background: '#faf6f8',
-                      color: '#751d3b',
-                    }}
-                  >
-                    + {chip}
-                  </button>
-                ))}
-              </div>
-
-              <label className="note-label">
-                Kitchen note
-                <textarea
-                  placeholder="e.g. Less spicy, no onions…"
-                  maxLength={250}
-                  value={note}
-                  onChange={e => setNote(e.target.value)}
-                />
-              </label>
-              <div className="totals">
-                <div>
-                  <span>Subtotal</span>
-                  <span>{money(total)}</span>
-                </div>
-                <div>
-                  <span>Priority</span>
-                  <span>{priority}</span>
-                </div>
-                <div className="grand-total">
-                  <strong>Total</strong>
-                  <strong>{money(total)}</strong>
-                </div>
-              </div>
-              <button className="primary send" disabled={!lines.length || busy} onClick={sendOrder}>
-                {busy ? 'Sending...' : 'Send to kitchen'} <ArrowRight size={18} />
-              </button>
-              <p className="cart-footnote">Open Cashier to record payment and print 80mm receipt.</p>
-            </aside>
-          </div>
+            )}
+          </>
         ) : (
-          <section className="order-board">
+          <section className="pos-orders">
             {orders.length === 0 ? (
-              <div className="empty">
-                <ChefHat size={38} />
-                <h2>Your kitchen starts here</h2>
-                <p>Place your first order from Point of sale.</p>
-                <button className="primary" onClick={() => setView('pos')}>
-                  Create an order
+              <div className="pos-empty">
+                <ChefHat size={36} />
+                <h2>No orders yet</h2>
+                <p>Orders you send to the kitchen show up here.</p>
+                <button className="pos-primary" onClick={() => setView('pos')}>
+                  Take an order
                 </button>
               </div>
             ) : (
               orders.map(order => (
-                <article className="order-card" key={order.id}>
-                  <div className="order-top">
-                    <strong>
-                      #{order.id.slice(0, 6).toUpperCase()}
-                      {order.priority && order.priority !== 'Normal' ? ` · ${order.priority}` : ''}
-                    </strong>
-                    <span className={'status status-' + order.status.toLowerCase()}>
-                      {order.status === 'Completed' ? 'Served' : order.status}
-                    </span>
+                <article className="pos-order-card" key={order.id}>
+                  <div className="pos-order-top">
+                    <h2>{placeOf(order)}</h2>
+                    <span className={'pos-chip s-' + order.status.toLowerCase()}>{statusWord(order)}</span>
                   </div>
-                  <h2>{order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'}</h2>
-                  <p className="order-time">
-                    {new Date(order.created).toLocaleString('en-US')}
+                  <p className="pos-order-meta">
+                    #{order.id.slice(0, 6).toUpperCase()}
+                    {order.priority && order.priority !== 'Normal' ? ` · ${order.priority}` : ''} ·{' '}
+                    {new Date(order.created).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                     {order.waiterName ? ` · ${order.waiterName}` : ''}
                   </p>
                   <ul>
@@ -511,27 +341,167 @@ export default function App() {
                       </li>
                     ))}
                   </ul>
-                  {order.note && <p className="order-note">Kitchen note: {order.note}</p>}
-                  <div className="order-total">
-                    <span>
-                      Total · {payments.some(p => p.orderId === order.id) ? 'Paid' : order.billRequested ? 'Bill Requested' : 'Unpaid'}
-                    </span>
+                  {order.note && <p className="pos-order-note">{order.note}</p>}
+                  <div className="pos-order-total">
+                    <span>{payments.some(p => p.orderId === order.id) ? 'Paid' : order.billRequested ? 'Bill requested' : 'Unpaid'}</span>
                     <strong>{money(order.total)}</strong>
-                  </div>
-                  <div style={{ display: 'flex', gap: 12, fontSize: 11 }}>
-                    <Link to="/waiter">Waiter Pickup →</Link>
-                    <Link to="/cashier">Cashier Bill →</Link>
                   </div>
                 </article>
               ))
             )}
           </section>
         )}
-        <footer>
-          {adminData.settings.name.toUpperCase()} <span>Made for a better service.</span>
-          <span>CONNECTED SERVICE · V2.0</span>
-        </footer>
+
+        {view === 'pos' && active.length > 0 && (
+          <div className="pos-running" aria-label="Running orders">
+            {active.map(order => (
+              <button key={order.id} className="pos-running-item" onClick={() => setView('orders')}>
+                <span className="pos-running-badge">{order.mode === 'Dine-in' ? 'T' + Number(order.table || 0) : 'TA'}</span>
+                <span className="pos-running-text">
+                  <strong>{order.waiterName || placeOf(order)}</strong>
+                  <small>
+                    {order.lines.reduce((sum, line) => sum + line.qty, 0)} items <ArrowRight size={12} /> {statusWord(order)}
+                  </small>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </main>
+
+      <aside className="pos-order" aria-label="Current order">
+        <div className="pos-order-head">
+          <div>
+            <h2>{mode === 'Dine-in' ? (table ? 'Table ' + table : 'Choose a table') : 'Takeaway'}</h2>
+            <p>
+              {count} {count === 1 ? 'item' : 'items'}
+              {mode === 'Dine-in' ? ` · ${guests} ${guests === 1 ? 'guest' : 'guests'}` : ''}
+            </p>
+          </div>
+          <button className="pos-order-close" aria-label="Back to menu" onClick={() => setCartOpen(false)}>
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="pos-seg wide">
+          {(['Dine-in', 'Takeaway'] as const).map(option => (
+            <button key={option} className={mode === option ? 'on' : ''} onClick={() => setMode(option)}>
+              {option === 'Dine-in' ? 'Dine in' : 'Take away'}
+            </button>
+          ))}
+        </div>
+
+        {mode === 'Dine-in' && (
+          <div className="pos-fields">
+            <label>
+              Table
+              <select value={table} onChange={e => setTable(e.target.value)}>
+                <option value="">Select a table</option>
+                {tables.map(item => (
+                  <option key={item.id} value={item.values.name}>
+                    Table {item.values.name} ({item.values.area} · {occupiedTables.has(item.values.name) ? 'Active' : 'Free'})
+                    {bookingSuffix(bookingsForTable(adminData.records.reservations, item.values.name))}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Guests
+              <input type="number" min={1} max={30} inputMode="numeric" value={guests} onChange={e => setGuests(Math.max(1, Number(e.target.value) || 1))} />
+            </label>
+          </div>
+        )}
+
+        <div className="pos-seg wide small" aria-label="Priority">
+          {(['Normal', 'Rush', 'VIP'] as const).map(p => (
+            <button key={p} type="button" className={priority === p ? 'on' + (p !== 'Normal' ? ' hot' : '') : ''} onClick={() => setPriority(p)}>
+              {p === 'Rush' && <Flame size={15} />}
+              {p === 'VIP' && <Sparkles size={15} />}
+              {p}
+            </button>
+          ))}
+        </div>
+
+        <div className="pos-lines">
+          {!lines.length ? (
+            <div className="pos-empty small">
+              <ShoppingBag size={32} />
+              <h3>No items yet</h3>
+              <p>Tap a dish to add it to this order.</p>
+            </div>
+          ) : (
+            lines.map(line => {
+              const item = menu.find(entry => entry.id === line.id)
+              const Icon = categoryIcon(item?.category || '')
+              return (
+                <div className="pos-line" key={line.id}>
+                  <span className="pos-line-art">{item?.photo ? <img src={item.photo} alt="" /> : <Icon size={22} strokeWidth={1.5} aria-hidden="true" />}</span>
+                  <div className="pos-line-body">
+                    <strong>{line.name}</strong>
+                    <div className="pos-line-row">
+                      <span className="pos-line-price">{money(line.price)}</span>
+                      <div className="pos-stepper mini">
+                        <button aria-label={'Decrease ' + line.name} onClick={() => quantity(line.id, -1)}>
+                          <Minus size={15} />
+                        </button>
+                        <span>{line.qty}</span>
+                        <button aria-label={'Increase ' + line.name} onClick={() => quantity(line.id, 1)}>
+                          <Plus size={15} />
+                        </button>
+                      </div>
+                      <strong className="pos-line-total">{money(line.qty * line.price)}</strong>
+                    </div>
+                  </div>
+                  <button className="pos-line-remove" aria-label={'Remove ' + line.name} onClick={() => setLines(lines.filter(entry => entry.id !== line.id))}>
+                    <Trash2 size={17} />
+                  </button>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        <div className="pos-note">
+          <div className="pos-note-chips">
+            {QUICK_NOTES.map(chip => (
+              <button key={chip} type="button" onClick={() => appendQuickNote(chip)}>
+                {chip}
+              </button>
+            ))}
+          </div>
+          <textarea aria-label="Kitchen note" placeholder="Note for the kitchen (optional)" maxLength={250} value={note} onChange={e => setNote(e.target.value)} />
+        </div>
+
+        <div className="pos-totals">
+          <div>
+            <span>Sub total</span>
+            <span>{money(total)}</span>
+          </div>
+          <div>
+            <span>Tax</span>
+            <span>Added at the cashier</span>
+          </div>
+          <div className="grand">
+            <strong>Total Amount</strong>
+            <strong>{money(total)}</strong>
+          </div>
+        </div>
+
+        <button className="pos-primary pos-send" disabled={!lines.length || busy} onClick={sendOrder}>
+          {busy ? 'Sending…' : 'Send to kitchen'}
+        </button>
+      </aside>
+
+      {/* Phones: the order panel is hidden until this bar is tapped. */}
+      <button className="pos-cart-bar" onClick={() => setCartOpen(true)}>
+        <span className="pos-cart-bar-count">
+          <ShoppingBag size={18} /> {count} {count === 1 ? 'item' : 'items'}
+        </span>
+        <span>
+          View order · <strong>{money(total)}</strong>
+        </span>
+      </button>
+      <div className="pos-scrim" onClick={() => setCartOpen(false)} aria-hidden="true" />
     </div>
   )
 }

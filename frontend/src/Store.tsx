@@ -138,7 +138,7 @@ export default function Store({ embedded = false, initialTab = 'dashboard' }: { 
     <div className={'store-shell' + (embedded ? ' embedded' : '')}>
       <header className="store-head">
         <div>
-          <p className="store-eyebrow">STORE · INVENTORY</p>
+          <p className="store-eyebrow">Store · Inventory</p>
           <h1>Store</h1>
           <p className="store-sub">Know what you have, what came in, what the kitchen took, and what to buy next.</p>
         </div>
@@ -629,7 +629,7 @@ function StockCard({ item, money, used30, onClose }: { item: StoreItem; money: M
       <div className="store-modal-body" onClick={event => event.stopPropagation()}>
         <header className="store-card-head">
           <div>
-            <p className="store-eyebrow">STOCK CARD</p>
+            <p className="store-eyebrow">Stock card</p>
             <h2>{item.name}</h2>
             <small className="store-muted">
               {item.category}

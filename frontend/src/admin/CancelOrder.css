@@ -1,0 +1,244 @@
+/* Cancel-order dialog (waiter) and the cancelled-orders record (admin). */
+.cancel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(20, 16, 24, 0.45);
+}
+.cancel-dialog {
+  width: min(520px, 100%);
+  max-height: 92dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+.cancel-dialog header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cancel-dialog h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+.cancel-dialog header p {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.cancel-close {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.cancel-warning {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.cancel-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.cancel-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cancel-reasons button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.cancel-reasons button.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+.cancel-dialog textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 11px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+}
+.cancel-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+.cancel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.cancel-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+.cancel-actions .danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}
+
+/* Quiet text button on a waiter ticket: cancelling must be possible but never the obvious tap. */
+.waiter-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+.waiter-cancel-btn:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Record for the owner */
+.cancelled-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cancelled-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.cancelled-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.cancelled-main {
+  min-width: 0;
+}
+.cancelled-main strong {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.cancelled-main strong span {
+  margin-left: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
+.cancelled-main p {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.cancelled-main .cancelled-reason {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--danger);
+  font-weight: 500;
+}
+.cancelled-reason svg {
+  flex-shrink: 0;
+}
+.cancelled-side {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+.cancelled-side b {
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
+  text-decoration: line-through;
+  color: var(--text-2);
+}
+.cancelled-side small {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.cancelled-stage {
+  margin-top: 4px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.cancelled-stage.s-preparing,
+.cancelled-stage.s-ready,
+.cancelled-stage.s-completed {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+@media (max-width: 600px) {
+  .cancel-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .cancel-dialog {
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  .cancel-actions button {
+    flex: 1;
+  }
+  .cancelled-list li {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .cancelled-side {
+    align-items: flex-start;
+    text-align: left;
+  }
+}

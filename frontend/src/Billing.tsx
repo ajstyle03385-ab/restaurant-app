@@ -1,6 +1,7 @@
 import { serviceRequest, refreshOrders, syncWorkspaceToServer } from './admin/service'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Banknote, CreditCard, Smartphone } from 'lucide-react'
 import {
   buildWhatsAppUrl,
   dataKey,
@@ -369,6 +370,7 @@ export default function Billing({
                             setError('')
                           }}
                         >
+                          {value === 'Cash' ? <Banknote size={24} /> : value === 'Card' ? <CreditCard size={24} /> : <Smartphone size={24} />}
                           {value}
                         </button>
                       ))}

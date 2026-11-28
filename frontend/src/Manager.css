@@ -1,86 +1,787 @@
-.manager-page{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh;background:#faf7f9;color:#422332;font-family:Inter,system-ui,-apple-system,sans-serif}
-.manager-page>aside{background:#5c162c;color:#fff;padding:24px 18px;display:flex;flex-direction:column;gap:24px;position:sticky;top:0;height:100dvh;overflow-y:auto}
-.manager-brand{display:flex;gap:12px;align-items:center;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.12)}
-.manager-brand strong{font-size:17px;display:flex;flex-direction:column}
-.manager-brand small{font-size:8px;letter-spacing:1.5px;color:#d8aec0;margin-top:4px}
+/* Manager hub (/manager): white sidebar, light page, white cards. Tokens come from index.css. */
+.manager-page {
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  align-items: start;
+  min-height: calc(100dvh - var(--shell-h));
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+}
 
-.mgr-nav-group{display:flex;flex-direction:column;gap:6px}
-.mgr-nav-label{font-size:9px;letter-spacing:1.4px;color:#c796ab;font-weight:700;padding:0 10px;margin-bottom:2px}
-.manager-page nav{display:grid;gap:4px}
-.manager-page nav a,.manager-page nav button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;background:transparent;color:#ebd0dc;padding:10px 12px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s ease}
-.manager-page nav a:hover,.manager-page nav button:hover{background:rgba(255,255,255,.1);color:#fff}
-.manager-page nav button.active{background:#fff;color:#5c162c;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+/* ---------- Sidebar ---------- */
+.manager-page > aside {
+  position: sticky;
+  top: var(--shell-h);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: calc(100dvh - var(--shell-h));
+  overflow-y: auto;
+  padding: 20px 14px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  color: var(--text);
+}
 
-.manager-page main{margin:0;width:100%;max-width:1400px;padding:26px 34px 40px}
-.mgr-top-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid #eadbe3}
-.mgr-top-header span{color:#9a7084;font-size:10px;letter-spacing:1.2px;font-weight:700;display:block}
-.mgr-top-header h1{font-size:24px;font-weight:700;color:#2f1522;margin:4px 0 0;letter-spacing:-.02em}
-.mgr-header-btn{display:inline-flex;align-items:center;gap:7px;color:#fff;background:#681a32;padding:9px 15px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:600}
-.mgr-header-btn.outline{background:#fff;color:#681a32;border:1px solid #d9bfcc}
+.manager-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px;
+}
 
-.manager-alert{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:11px 15px;border-radius:8px;margin-top:14px;font-size:12px}
-.manager-notice{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:11px 15px;border-radius:8px;margin-top:14px;font-size:12px;font-weight:600}
+.manager-brand > svg {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--on-brand);
+}
 
-.manager-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
-.manager-metrics>div{background:#fff;border:1px solid #e6d5df;border-radius:11px;padding:16px 18px;transition:all .15s ease}
-.manager-metrics>div:hover{border-color:#c49bb0;box-shadow:0 4px 12px rgba(92,22,44,.05)}
-.manager-metrics span{font-size:11px;color:#8c687a;font-weight:600}
-.manager-metrics strong{display:block;font-size:24px;margin-top:6px;font-weight:700;color:#5c162c}
-.manager-metrics small{display:block;font-size:10px;color:#9b788a;margin-top:4px}
+.manager-brand strong {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
 
-.manager-floor-strip{background:#fff;border:1px solid #e6d5df;border-radius:11px;padding:18px 20px;margin-bottom:20px}
-.floor-strip-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-.floor-strip-head h2{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#321724;margin:0}
-.floor-strip-head a{font-size:12px;color:#681a32;text-decoration:none;font-weight:600}
-.manager-table-pills{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-.mgr-table-chip{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:8px;border:1px solid #e3d3dc;font-size:11px}
-.mgr-table-chip.state-free{background:#f2faf5;border-color:#bce3ca;color:#24633b}
-.mgr-table-chip.state-cooking{background:#fff7e8;border-color:#edd098;color:#8f5b10}
-.mgr-table-chip.state-ready{background:#185c37;border-color:#185c37;color:#fff}
-.mgr-table-chip.state-served{background:#faf2f6;border-color:#dfc2cf;color:#6e223d}
-.mgr-table-chip.state-bill-req{background:#fef0c7;border-color:#e3b13b;color:#854d0a;font-weight:700}
+.manager-brand small {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
 
-.manager-panels{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.manager-panels>section,.manager-staff{background:#fff;padding:20px;border:1px solid #e6d5df;border-radius:11px}
-.manager-panels h2{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#321724;margin:18px 0 10px}
-.manager-panels h2:first-child{margin-top:0}
-.manager-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #f1e6ec;font-size:12px;color:#5e3449;text-decoration:none}
-.manager-row:last-child{border-bottom:0}
-.manager-row strong{margin-left:auto;font-size:13px;color:#381928}
-.manager-row small{font-size:10px;color:#947183;margin-top:2px}
-.mgr-low-item{font-size:11px;color:#9a3412 !important;background:#fff7ed;border:1px solid #fed7aa;padding:7px 10px;border-radius:6px;margin:6px 0 !important}
-.mgr-arrive-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid #86efac;background:#f0fdf4;color:#166534;padding:6px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer}
-.mgr-arrive-btn:hover{background:#dcfce7}
+.mgr-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 
-.manager-panels p,.manager-staff p{font-size:11px;color:#8f6d7f;margin:4px 0 0}
-.manager-staff{margin:20px 0 0}
-.manager-staff h2{font-size:15px;font-weight:700;color:#321724;margin:0}
-.manager-staff>div{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
-.manager-staff article{background:#fcf8fa;border:1px solid #ece0e6;padding:14px;border-radius:9px;color:#73425a}
-.manager-staff article strong{display:block;font-size:13px;margin:8px 0 3px;color:#361826}
-.manager-staff article span{font-size:11px}
+.mgr-nav-label {
+  padding: 0 12px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
 
-@media(max-width:1050px){.manager-metrics,.manager-staff>div{grid-template-columns:repeat(2,1fr)}.manager-table-pills{grid-template-columns:repeat(3,1fr)}.manager-panels{grid-template-columns:1fr}}
-@media(max-width:750px){.manager-page{display:block}.manager-page>aside{position:static;height:auto;padding:18px}.manager-page main{padding:18px}.manager-table-pills{grid-template-columns:repeat(2,1fr)}}
+.manager-page nav {
+  display: grid;
+  gap: 2px;
+}
 
-/* Table colours: red = waiting for food, green = food served */
-.mgr-table-chip.state-free{background:#fff;border-color:#e2e8f0;color:#475569}
-.mgr-table-chip.state-cooking{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}
-.mgr-table-chip.state-ready{background:#dc2626;border-color:#dc2626;color:#fff}
-.mgr-table-chip.state-served{background:#f0fdf4;border-color:#86efac;color:#166534}
+.manager-page nav a,
+.manager-page nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
 
-/* Reservations list */
-.mgr-booking-tabs{display:flex;gap:6px;margin:4px 0 10px;flex-wrap:wrap}
-.mgr-booking-tabs button{border:1px solid #e3d3dc;background:#fff;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;color:#6e223d;cursor:pointer}
-.mgr-booking-tabs button.active{background:#681a32;border-color:#681a32;color:#fff}
-.mgr-booking-empty{color:#89767d;font-size:13px;padding:14px 4px}
-.mgr-booking-row{align-items:center;gap:14px}
-.mgr-booking-time{min-width:78px;text-align:center;padding:6px 8px;border-radius:8px;background:#f6edf1;color:#681a32}
-.mgr-booking-time b{display:block;font-size:14px}
-.mgr-booking-time small{display:block;font-size:10px;opacity:.8}
-.mgr-booking-row.status-cancelled{opacity:.55}
-.mgr-booking-row.status-arrived .mgr-booking-time{background:#ecfdf3;color:#067647}
-.mgr-booking-status{font-size:11px;font-weight:700;color:#681a32}
-.mgr-booking-alert{display:inline-block;margin-top:4px;font-style:normal;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fff7ed;color:#9a3412}
-.mgr-booking-alert.late{background:#fef2f2;color:#991b1b}
-.mgr-cancel-btn{border:1px solid #f1c4c4;background:#fff;color:#b42318;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:600;cursor:pointer}
+.manager-page nav a:hover,
+.manager-page nav button:hover:not(.active) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.manager-page nav button.active {
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+}
+
+/* ---------- Main ---------- */
+.manager-page main {
+  width: 100%;
+  max-width: 1400px;
+  min-width: 0;
+  margin: 0;
+  padding: 20px 28px 32px;
+}
+
+.mgr-top-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.mgr-top-header span {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+
+.mgr-top-header h1 {
+  margin: 2px 0 0;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.mgr-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mgr-header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 20px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mgr-header-btn:hover {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+}
+
+.mgr-header-btn.outline {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.mgr-header-btn.outline:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-3);
+}
+
+.manager-alert,
+.manager-notice {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.manager-alert {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.manager-notice {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+/* ---------- Metrics ---------- */
+.manager-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.manager-metrics > div {
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+
+.manager-metrics > div:hover {
+  box-shadow: var(--shadow);
+}
+
+.manager-metrics span {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.manager-metrics strong {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.manager-metrics small {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* ---------- Cards ---------- */
+.manager-floor-strip,
+.manager-panels > section,
+.manager-staff {
+  min-width: 0;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.manager-floor-strip {
+  margin-bottom: 20px;
+}
+
+.floor-strip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.floor-strip-head h2,
+.manager-panels h2,
+.manager-staff h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.floor-strip-head h2 svg,
+.manager-panels h2 svg {
+  color: var(--brand);
+}
+
+.floor-strip-head a {
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.floor-strip-head a:hover {
+  text-decoration: underline;
+}
+
+/* Table chips: flat tinted tiles. Red = waiting for food, green = food served. */
+.manager-table-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.mgr-table-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.mgr-chip-main {
+  min-width: 0;
+}
+
+.mgr-table-chip strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mgr-table-chip small {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.mgr-chip-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.mgr-table-chip.state-cooking {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.mgr-table-chip.state-ready {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.mgr-table-chip.state-served {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.mgr-table-chip.state-bill-req {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.manager-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.manager-panels h2 {
+  margin: 24px 0 8px;
+}
+
+.manager-panels h2:first-child {
+  margin-top: 0;
+}
+
+.manager-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.manager-row:last-child {
+  border-bottom: 0;
+}
+
+.manager-row > span {
+  min-width: 0;
+}
+
+.manager-row > strong {
+  margin-left: auto;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.manager-row > svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.manager-row small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+a.manager-row:hover > span,
+.manager-row.is-clickable:hover > span {
+  color: var(--brand);
+}
+
+.manager-row.is-clickable {
+  cursor: pointer;
+}
+
+.manager-row > button {
+  margin-left: auto;
+}
+
+.mgr-inline-icon {
+  display: inline;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.mgr-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.mgr-low-flag {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.mgr-stock-qty {
+  min-width: 72px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.mgr-low-item {
+  margin: 8px 0 !important;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn) !important;
+  font-size: var(--fs-sm) !important;
+}
+
+.mgr-arrive-btn,
+.mgr-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mgr-arrive-btn:hover {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.mgr-cancel-btn {
+  color: var(--danger);
+}
+
+.mgr-cancel-btn:hover {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.manager-panels p,
+.manager-staff p {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.manager-staff {
+  margin: 20px 0 0;
+}
+
+.manager-staff > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.manager-staff article {
+  min-width: 0;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+
+.manager-staff article strong {
+  display: block;
+  margin: 8px 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.manager-staff article span {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+/* ---------- Reservations ---------- */
+.mgr-booking-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+
+.mgr-booking-tabs button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mgr-booking-tabs button.active {
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+}
+
+.mgr-booking-empty {
+  padding: 16px 4px;
+  font-size: 14px;
+  color: var(--text-3);
+}
+
+.mgr-booking-row {
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+}
+
+.mgr-booking-time {
+  flex-shrink: 0;
+  min-width: 84px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+  color: var(--brand);
+  text-align: center;
+}
+
+.mgr-booking-time b {
+  display: block;
+  font-size: 14px;
+}
+
+.mgr-booking-time small {
+  display: block;
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: inherit;
+}
+
+.mgr-booking-row.status-cancelled {
+  opacity: 0.55;
+}
+
+.mgr-booking-row.status-arrived .mgr-booking-time {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.mgr-booking-status {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.status-arrived .mgr-booking-status {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.status-cancelled .mgr-booking-status {
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.mgr-booking-alert {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: var(--fs-xs);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.mgr-booking-alert.late {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1180px) {
+  .manager-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .manager-panels {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Tablet and phone: the sidebar becomes one row of pills that scrolls sideways. */
+@media (max-width: 960px) {
+  .manager-page {
+    display: block;
+  }
+
+  .manager-page > aside {
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 12px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
+  }
+
+  .manager-page > aside::-webkit-scrollbar {
+    display: none;
+  }
+
+  .manager-brand {
+    flex-shrink: 0;
+    padding: 0 8px 0 0;
+  }
+
+  .manager-brand strong {
+    white-space: nowrap;
+  }
+
+  .mgr-nav-group {
+    display: contents;
+  }
+
+  .mgr-nav-label {
+    display: none;
+  }
+
+  .manager-page nav {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .manager-page nav a,
+  .manager-page nav button {
+    flex-shrink: 0;
+    width: auto;
+    min-height: var(--tap);
+    padding: 0 16px;
+    gap: 8px;
+    border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  .manager-page nav button.active {
+    border-color: var(--brand);
+  }
+
+  .manager-page main {
+    padding: 16px 16px 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .mgr-top-header h1 {
+    font-size: 20px;
+  }
+
+  .mgr-header-actions {
+    width: 100%;
+  }
+
+  .mgr-header-btn {
+    flex: 1;
+    padding: 0 12px;
+  }
+
+  .manager-metrics {
+    gap: 12px;
+  }
+
+  .manager-metrics > div,
+  .manager-floor-strip,
+  .manager-panels > section,
+  .manager-staff {
+    padding: 16px;
+  }
+
+  .manager-table-pills,
+  .manager-staff > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mgr-table-chip {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mgr-chip-state {
+    align-items: flex-start;
+  }
+
+  .mgr-booking-row {
+    flex-wrap: wrap;
+  }
+
+  .mgr-booking-row > span {
+    flex: 1;
+  }
+
+  .mgr-row-actions {
+    justify-content: flex-start;
+  }
+
+  .mgr-booking-row .mgr-row-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+}

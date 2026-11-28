@@ -66,6 +66,32 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 3. Station ka button dabayein: Waiter, Kitchen, Cashier, Admin…
 4. Do devices par alag stations khol kar live order flow dikhayein.
 
+## 5. Asli restaurant ke liye (demo nahi)
+
+Upar wala tareeqa sirf dikhane ke liye hai. Asli restaurant ke liye yeh farq rakhein:
+
+1. **Data mehfooz rakhne wali disk zaroori hai.** Free plan har restart par data saaf kar deta hai, is liye asli
+   kaam ke liye paid plan + Disk/Volume `/data` par lagana lazmi hai (qeemat host ki site par dekh lein).
+2. **`HOSTED_DEMO` aur `DEMO_ACCESS_CODE` na lagayein.** In ke baghair one-click buttons band rehte hain aur har
+   shakhs apne username/password se hi andar aata hai.
+3. **Pehla owner account** host ke Environment Variables se banta hai (host par command line nahi hoti):
+
+| Naam | Value |
+|---|---|
+| `SESSION_SECRET` | 32+ random characters (upar wali command) |
+| `STAFF_USERNAME` | Malik ka username, e.g. `owner` |
+| `STAFF_NAME` | Malik ka naam |
+| `STAFF_PASSWORD` | Kam az kam 12 characters. Sirf pehli dafa ke liye. |
+
+   Deploy ke baad logs mein `First owner account created` aayega. Us ke baad **`STAFF_PASSWORD` host ki settings
+   se hata dein**. Account pehle se ho to yeh variables kuch nahi badalte, yani password is tarah reset nahi hota.
+4. Link khol kar owner se sign in karein, phir **Admin → Staff Logins** se waiter, kitchen, cashier ke logins banayein.
+   Har device (tablet, phone, PC) par wohi link khulta hai.
+5. **Backup:** host ki disk ka snapshot/backup on rakhein. `/data` hi sara restaurant hai.
+
+Internet band ho to hosted link nahi khulta. Jahan internet ka bharosa na ho wahan `desktop/` wali Windows app
+counter PC par lagayein (README dekhein): woh internet ke baghair chalti hai.
+
 ## Yaad rakhein
 
 - Yeh **demo** mode hai: jis ke paas link aur code hai woh Admin bhi khol sakta hai. Is mein asli restaurant

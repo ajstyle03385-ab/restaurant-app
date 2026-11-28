@@ -27,6 +27,8 @@ import './Overview.css'
 import TableBookingBadge from './TableBookingBadge'
 import TableTimer from './TableTimer'
 import { bookingsForTable } from './bookings'
+import TopDishes from './TopDishes'
+import { CancelledOrdersPanel } from './CancelOrder'
 
 export default function Overview({
   data,
@@ -95,20 +97,6 @@ export default function Overview({
     .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
     .slice(0, 6)
 
-  // Compute Top Selling Dishes
-  const dishCounts = Object.values(
-    orders.reduce<Record<string, { name: string; qty: number; revenue: number }>>((acc, order) => {
-      for (const line of order.lines) {
-        if (!acc[line.name]) acc[line.name] = { name: line.name, qty: 0, revenue: 0 }
-        acc[line.name].qty += line.qty
-        acc[line.name].revenue += line.qty * line.price
-      }
-      return acc
-    }, {})
-  )
-    .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, 5)
-  const maxDishRev = dishCounts[0]?.revenue || 1
 
   // Payment method breakdown
   const cashCollected =
@@ -153,7 +141,7 @@ export default function Overview({
         <div className="exec-hero-left">
           <div className="exec-live-pill">
             <span className="exec-pulse-dot" />
-            LIVE ENTERPRISE COMMAND · {(data.settings.tagline || 'MAIN BRANCH').toUpperCase()}
+            Live · {data.settings.tagline || 'Main branch'}
           </div>
           <h1>
             {data.settings.name || 'Table & Co.'} <span>Executive Control</span>
@@ -241,7 +229,7 @@ export default function Overview({
       <div className="exec-kpi-grid">
         <article className="exec-kpi-card">
           <div className="exec-kpi-top">
-            <span>GROSS ORDER REVENUE</span>
+            <span>Gross order revenue</span>
             <div className="exec-kpi-icon wine">
               <TrendingUp size={17} />
             </div>
@@ -262,7 +250,7 @@ export default function Overview({
 
         <article className="exec-kpi-card">
           <div className="exec-kpi-top">
-            <span>CASHIER SETTLEMENTS</span>
+            <span>Cashier settlements</span>
             <div className="exec-kpi-icon green">
               <Banknote size={17} />
             </div>
@@ -282,7 +270,7 @@ export default function Overview({
 
         <article className="exec-kpi-card">
           <div className="exec-kpi-top">
-            <span>NET OPERATING BALANCE</span>
+            <span>Net operating balance</span>
             <div className="exec-kpi-icon blue">
               <Wallet size={17} />
             </div>
@@ -304,7 +292,7 @@ export default function Overview({
 
         <article className="exec-kpi-card">
           <div className="exec-kpi-top">
-            <span>OPERATIONAL HEALTH</span>
+            <span>Operational health</span>
             <div className="exec-kpi-icon amber">
               <ShoppingBag size={17} />
             </div>
@@ -318,10 +306,10 @@ export default function Overview({
             </span>
           </div>
           <div className="exec-method-pills">
-            <span onClick={() => go('inventory')} style={{ cursor: 'pointer' }}>
+            <span className="is-link" onClick={() => go('inventory')}>
               Stock Alerts ({stock.length})
             </span>
-            <span onClick={() => go('reservations')} style={{ cursor: 'pointer' }}>
+            <span className="is-link" onClick={() => go('reservations')}>
               Bookings ({reservations.length})
             </span>
           </div>
@@ -345,28 +333,28 @@ export default function Overview({
             [
               {
                 status: 'New',
-                step: 'STAGE 01',
+                step: 'Stage 1',
                 title: 'Sent to Kitchen (KOT)',
                 desc: 'Waiter Tablet & POS orders awaiting chef start',
                 tone: 'stage-new',
               },
               {
                 status: 'Preparing',
-                step: 'STAGE 02',
+                step: 'Stage 2',
                 title: 'Cooking on Line',
                 desc: 'Chefs actively preparing dishes on KDS',
                 tone: 'stage-prep',
               },
               {
                 status: 'Ready',
-                step: 'STAGE 03',
+                step: 'Stage 3',
                 title: 'Ready at Pass',
                 desc: 'Plated & waiting for Waiter pickup',
                 tone: 'stage-ready',
               },
               {
                 status: 'Completed',
-                step: 'STAGE 04',
+                step: 'Stage 4',
                 title: 'Served at Table',
                 desc: 'Delivered to guests · Ready for billing',
                 tone: 'stage-served',
@@ -591,43 +579,14 @@ export default function Overview({
             </div>
           </div>
 
-          {/* TOP SELLING DISHES ANALYTICS */}
-          <div className="exec-panel">
-            <div className="exec-panel-header">
-              <div>
-                <h2>Top Performing Menu Items</h2>
-                <p>Best-selling dishes ranked by gross revenue contribution</p>
-              </div>
-              <button type="button" className="outline-button" onClick={() => go('menu')}>
-                Manage Menu <ArrowUpRight size={14} />
-              </button>
-            </div>
-            <div className="top-dishes-list">
-              {dishCounts.map((dish, idx) => (
-                <div key={dish.name} className="top-dish-row">
-                  <div className="top-dish-info">
-                    <strong>
-                      <span className="dish-rank">#{idx + 1}</span> {dish.name}
-                    </strong>
-                    <span>
-                      {dish.qty} plates sold · <b>{money(dish.revenue)}</b>
-                    </span>
-                  </div>
-                  <div className="top-dish-bar-track">
-                    <div
-                      className="top-dish-bar-fill"
-                      style={{
-                        width: `${Math.max(12, Math.round((dish.revenue / maxDishRev) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-              {!dishCounts.length && (
-                <p className="empty-subtext">Place orders in POS to see top dishes.</p>
-              )}
-            </div>
-          </div>
+          {/* Which dishes sell, by period */}
+          <TopDishes
+            orders={orders}
+            menu={(data.records.menu || []).filter(item => !item.archived).map(item => ({ name: item.values.name, category: item.values.category }))}
+            onManageMenu={() => go('menu')}
+          />
+
+          <CancelledOrdersPanel />
         </div>
 
         {/* RIGHT SIDEBAR: OWNER ACTION CENTER */}

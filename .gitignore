@@ -7,6 +7,9 @@ dist/
 .vite/
 
 backend/data/
+# Windows desktop app: staged copy for the installer and the built installer itself.
+desktop/stage/
+desktop/release/
 # Older separate copy with its own git history; not part of this app's deploy.
 live-site/
 live-site/node_modules/

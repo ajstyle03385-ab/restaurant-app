@@ -2,6 +2,7 @@ import {
   refreshOrders,
   advanceSharedOrder,
   toggleSharedOrderItem,
+  callWaiterForItem,
   subscribeRealtime,
   playNotificationChime,
   alertDevice,
@@ -12,7 +13,11 @@ import { MAIN_STATION, assignedStations, orderTickets, savedStations, ticketWord
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  Bell,
+  BellRing,
   ChefHat,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ArrowRight,
   Search,
@@ -32,6 +37,11 @@ import './admin/StationSettings.css'
 const viewKey = 'restaurant-kds-station-view'
 const placeOf = (order: Order) => (order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway')
 const shortId = (order: Order) => '#' + order.id.slice(0, 6).toUpperCase()
+/** Time the kitchen rang the waiter for this dish ("14:05"), or '' when it was not rung. */
+const calledAt = (order: Order, lineId: number) => {
+  const at = order.calls?.[String(lineId)]
+  return at ? new Date(at).toLocaleTimeString('en-US', { timeZone: restaurantTimeZone(), hour: '2-digit', minute: '2-digit', hour12: false }) : ''
+}
 
 /** One card on the screen: a single station's part of an order. */
 type Card = {
@@ -56,6 +66,8 @@ export default function Kitchen({ management = false, userId }: { management?: b
   const [history, setHistory] = useState(false)
   const [loading, setLoading] = useState(true)
   const [bellEnabled, setBellEnabled] = useState(false)
+  /** Finished tickets the cook opened to see the dishes again; all others show as one line. */
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const bellRef = useRef(false)
   /** Portions waiting at each station ticket, to notice new tickets and added dishes. Null until first load. */
   const seenWork = useRef<Map<string, number> | null>(null)
@@ -194,6 +206,25 @@ export default function Kitchen({ management = false, userId }: { management?: b
     }
   }
 
+  function toggleExpanded(key: string) {
+    setExpanded(current => {
+      const next = new Set(current)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  }
+
+  /** Rings the waiter for one finished dish; the server also ticks the dish as done. */
+  async function ringWaiter(order: Order, lineId: number, name: string) {
+    try {
+      setOrders(await callWaiterForItem(order.id, lineId))
+      setError('')
+      setNotice(`Waiter called for ${name} · ${placeOf(order)} ${shortId(order)}.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The waiter could not be called.')
+    }
+  }
+
   function enableKitchenBell() {
     bellRef.current = true
     setBellEnabled(true)
@@ -250,8 +281,8 @@ export default function Kitchen({ management = false, userId }: { management?: b
         <div className="kitchen-brand">
           <ChefHat size={31} />
           <div>
-            <h1>Kitchen Display System (KDS)</h1>
-            <p>TABLE & CO. · {screenName ? screenName.toUpperCase() + ' · ' : ''}LIVE KOT QUEUE</p>
+            <h1>Kitchen Display</h1>
+            <p>Table & Co. · {screenName ? screenName + ' · ' : ''}Live order queue</p>
           </div>
         </div>
         <div className="kitchen-clock">
@@ -268,7 +299,7 @@ export default function Kitchen({ management = false, userId }: { management?: b
       <main className="kitchen-main">
         <section className="kitchen-heading">
           <div>
-            <p>SERVICE IN PROGRESS</p>
+            <p>Service in progress</p>
             <h2>{history ? 'Completed orders' : 'Live kitchen queue'}</h2>
           </div>
           <div className="kitchen-counters">
@@ -398,10 +429,49 @@ export default function Kitchen({ management = false, userId }: { management?: b
                       const overdue = minutes >= 20 && (status === 'New' || status === 'Preparing')
                       const readySet = new Set(order.readyItems || [])
                       const priorityLines = ticket.lines.filter(l => l.priority).length
+                      const urgentOrder = order.priority === 'Rush' || order.priority === 'VIP'
                       const waiting = others.filter(other => other.status !== 'Ready').map(other => other.name)
                       // Name the station on the card when the restaurant has stations or the order is split.
                       const stationLabel =
                         ticket.id !== MAIN_STATION ? ticket.name : stations.length || others.length ? 'Other items' : ''
+                      // Finished tickets fold into one line, so the screen stays about what still needs cooking.
+                      const done = status === 'Ready' || status === 'Completed'
+                      if (done && !expanded.has(card.key)) {
+                        const called = ticket.lines.some(line => calledAt(order, line.id))
+                        return (
+                          <button
+                            type="button"
+                            className={'kitchen-ticket kitchen-ticket-done' + (status === 'Completed' ? ' is-served' : '')}
+                            key={card.key}
+                            aria-expanded={false}
+                            aria-label={`${placeOf(order)} ${shortId(order)}: show details`}
+                            onClick={() => toggleExpanded(card.key)}
+                          >
+                            <CheckCheck size={18} className="done-icon" />
+                            <span className="done-main">
+                              <strong>
+                                {placeOf(order)}
+                                {stationLabel ? ' · ' + stationLabel : ''}
+                              </strong>
+                              <small>
+                                {shortId(order)} · {ticket.lines.reduce((sum, line) => sum + line.qty, 0)} items
+                                {order.waiterName ? ' · ' + order.waiterName : ''}
+                              </small>
+                            </span>
+                            <span className="done-status">
+                              {status === 'Completed'
+                                ? 'Served'
+                                : ticket.pickedUpAt
+                                ? 'Picked up'
+                                : waiting.length && !ticket.serveNow
+                                ? 'Waiting for ' + waiting.join(', ')
+                                : 'Awaiting pickup'}
+                              {called && status !== 'Completed' && <BellRing size={13} />}
+                            </span>
+                            <ChevronDown size={16} className="done-chevron" />
+                          </button>
+                        )
+                      }
                       return (
                         <article
                           className={'kitchen-ticket ' + (overdue ? 'overdue ' : '') + (hasPriority(card) ? 'priority-ticket' : '')}
@@ -412,6 +482,11 @@ export default function Kitchen({ management = false, userId }: { management?: b
                               {shortId(order)}
                               {order.waiterName ? ` · Waiter: ${order.waiterName}` : ''}
                             </span>
+                            {done && (
+                              <button type="button" className="done-collapse" onClick={() => toggleExpanded(card.key)}>
+                                <ChevronUp size={14} /> Hide details
+                              </button>
+                            )}
                             {status !== 'Completed' && (
                               <span className="ticket-age">
                                 <Clock size={13} />
@@ -473,12 +548,36 @@ export default function Kitchen({ management = false, userId }: { management?: b
                                   <span>
                                     {line.priority && (
                                       <span className="line-first-tag">
-                                        <Flame size={10} /> COOK FIRST
+                                        <Flame size={12} /> Cook first
                                       </span>
                                     )}
                                     {line.name}
                                     {line.modifier && <em className="kds-line-mod">{line.modifier}</em>}
                                   </span>
+                                  {/* Bell: tell the waiter to take this dish now, without waiting for the rest. */}
+                                  {status === 'Preparing' && (isChecked || line.priority || urgentOrder) && (
+                                    <button
+                                      type="button"
+                                      className={
+                                        'kds-bell' +
+                                        (calledAt(order, line.id) ? ' kds-bell-called' : line.priority || urgentOrder ? ' kds-bell-urgent' : '')
+                                      }
+                                      title={calledAt(order, line.id) ? 'Waiter called. Tap to ring again.' : 'Ring the waiter to take this dish now'}
+                                      aria-label={(calledAt(order, line.id) ? 'Ring the waiter again for ' : 'Ring the waiter for ') + line.name}
+                                      onClick={event => {
+                                        event.stopPropagation()
+                                        void ringWaiter(order, line.id, line.name)
+                                      }}
+                                    >
+                                      {calledAt(order, line.id) ? <BellRing size={16} /> : <Bell size={16} />}
+                                      <span>{calledAt(order, line.id) ? 'Called ' + calledAt(order, line.id) : 'Call waiter'}</span>
+                                    </button>
+                                  )}
+                                  {status === 'Ready' && calledAt(order, line.id) && (
+                                    <span className="kds-called-tag">
+                                      <BellRing size={12} /> Called {calledAt(order, line.id)}
+                                    </span>
+                                  )}
                                 </li>
                               )
                             })}
@@ -495,7 +594,7 @@ export default function Kitchen({ management = false, userId }: { management?: b
                           )}
                           {order.note && (
                             <div className="kitchen-note">
-                              <strong>KITCHEN NOTE / MODIFIERS</strong>
+                              <strong>Kitchen note</strong>
                               <p>{order.note}</p>
                             </div>
                           )}

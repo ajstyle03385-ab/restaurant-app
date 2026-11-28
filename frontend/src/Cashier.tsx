@@ -488,7 +488,7 @@ export default function Cashier({
           <ReceiptText size={27} />
           <strong>
             {name}
-            <small>RECEPTION, TABLE BOOKING & CASHIER DESK · {cashierName.toUpperCase()}</small>
+            <small>Reception, table booking & cashier desk · {cashierName}</small>
           </strong>
         </div>
 
@@ -605,7 +605,7 @@ export default function Cashier({
         )}
         {notice && (
           <div className="cashier-notice" role="status">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div className="cashier-notice-body">
               <span>{notice}</span>
               {lastWhatsAppLink && (
                 <a
@@ -630,7 +630,6 @@ export default function Cashier({
             role="dialog"
             aria-label="Discount Approval Required"
             className="discount-allow-prompt-banner"
-            style={{ marginTop: '14px' }}
           >
             <div className="discount-allow-left">
               <div className="discount-allow-icon">
@@ -676,7 +675,7 @@ export default function Cashier({
         )}
 
         <div className="cashier-summary">
-          <div onClick={() => setTab('billing')} style={{ cursor: 'pointer' }}>
+          <div onClick={() => setTab('billing')}>
             <ShoppingBag size={20} />
             <span>
               Orders today
@@ -684,7 +683,7 @@ export default function Cashier({
               <small>{active.length} currently in kitchen/ready</small>
             </span>
           </div>
-          <div onClick={() => setTab('billing')} style={{ cursor: 'pointer' }}>
+          <div onClick={() => setTab('billing')}>
             <Bell size={20} />
             <span>
               Ready for Billing
@@ -692,7 +691,7 @@ export default function Cashier({
               <small>{billRequestedOrders.length} with urgent bill request</small>
             </span>
           </div>
-          <div onClick={() => setTab('bookings')} style={{ cursor: 'pointer' }}>
+          <div onClick={() => setTab('bookings')}>
             <Calendar size={20} />
             <span>
               Table Bookings (Book a Table)
@@ -700,7 +699,7 @@ export default function Cashier({
               <small>{activeBookingsCount} upcoming · Tap to manage</small>
             </span>
           </div>
-          <div onClick={() => setTab('members')} style={{ cursor: 'pointer' }}>
+          <div onClick={() => setTab('members')}>
             <Award size={20} />
             <span>
               Registered Members & Wishes
@@ -712,7 +711,7 @@ export default function Cashier({
 
         {/* TAB 2: BOOK A TABLE & RECEPTION RESERVATIONS RECORD */}
         {tab === 'bookings' && (
-          <section className="cashier-orders" style={{ marginBottom: '28px', paddingBottom: '22px' }}>
+          <section className="cashier-orders cashier-bookings">
             <div className="cashier-orders-heading">
               <div>
                 <h2>📅 Book a Table & Reception Reservations Record</h2>
@@ -731,9 +730,8 @@ export default function Cashier({
 
             {showBookingForm && (
               <form
-                className="waiter-member-form"
+                className="waiter-member-form cashier-booking-form"
                 onSubmit={handleBookTable}
-                style={{ margin: '18px 25px', background: '#fdfafc' }}
               >
                 <div className="member-form-head">
                   <div>
@@ -834,7 +832,7 @@ export default function Cashier({
                       })}
                     </select>
                   </label>
-                  <label style={{ gridColumn: 'span 2' }}>
+                  <label className="cashier-span-2">
                     Special Request / Birthday Setup Notes
                     <input
                       placeholder="e.g. Birthday table decor, window seat, VIP guest"
@@ -844,7 +842,7 @@ export default function Cashier({
                   </label>
                 </div>
                 <div className="member-form-actions">
-                  <button type="submit" className="counter-bill-button" style={{ padding: '11px 20px', fontSize: '13px' }}>
+                  <button type="submit" className="counter-bill-button">
                     📅 Save Table Booking & Generate WhatsApp Confirmation
                   </button>
                 </div>
@@ -852,22 +850,14 @@ export default function Cashier({
             )}
 
             <div className="cashier-filters">
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="cashier-chip-row">
                 {(['All', 'Booked', 'Arrived', 'Cancelled'] as const).map(st => (
                   <button
                     key={st}
                     type="button"
+                    className={'cashier-chip' + (bookingFilter === st ? ' active' : '')}
+                    aria-pressed={bookingFilter === st}
                     onClick={() => setBookingFilter(st)}
-                    style={{
-                      padding: '8px 14px',
-                      borderRadius: '6px',
-                      border: '1px solid #dec8d4',
-                      background: bookingFilter === st ? '#70203d' : '#fff',
-                      color: bookingFilter === st ? '#fff' : '#68334e',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
                   >
                     {st} ({st === 'All' ? reservations.length : reservations.filter(r => r.values.status === st).length})
                   </button>
@@ -892,19 +882,19 @@ export default function Cashier({
                     <tr key={res.id}>
                       <td>
                         <strong>{res.values.name}</strong>
-                        <small style={{ display: 'block' }}>
+                        <small>
                           <Phone size={11} /> {res.values.phone || 'No phone'}
                         </small>
                       </td>
                       <td>
                         <strong>Table {res.values.table}</strong>
-                        <small style={{ display: 'block' }}>
+                        <small>
                           <Users size={11} /> {res.values.guests} Guests
                         </small>
                       </td>
                       <td>
                         <strong>{res.values.date}</strong>
-                        <small style={{ display: 'block' }}>
+                        <small>
                           <Clock size={11} /> {res.values.time}
                         </small>
                       </td>
@@ -954,7 +944,6 @@ export default function Cashier({
                               target="_blank"
                               rel="noreferrer"
                               className="counter-serve-button"
-                              style={{ textDecoration: 'none' }}
                             >
                               📲 WhatsApp ↗
                             </a>
@@ -966,7 +955,7 @@ export default function Cashier({
                 </tbody>
               </table>
               {!filteredReservations.length && (
-                <div className="module-empty" style={{ padding: '30px', textAlign: 'center' }}>
+                <div className="module-empty">
                   <h3>No table bookings in this view</h3>
                 </div>
               )}
@@ -976,7 +965,7 @@ export default function Cashier({
 
         {/* TAB 3: CUSTOMER ID, PAST ORDERS, AUTO BIRTHDAY WISH & DISCOUNT ALLOW HUB */}
         {tab === 'members' && (
-          <section className="waiter-crm-hub" style={{ marginBottom: '28px' }}>
+          <section className="waiter-crm-hub">
             {birthdayCustomersToday.length > 0 && (
               <div className="crm-birthday-banner">
                 <div className="crm-bday-left">
@@ -1001,22 +990,14 @@ export default function Cashier({
                       <div key={c.id} className="crm-bday-pill">
                         <span>
                           <b>{c.values.memberId}</b> · {c.values.name} ({c.values.phone}) ·{' '}
-                          <em style={{ color: '#0b7a53', fontStyle: 'normal', fontWeight: 800 }}>✓ Wish Auto-Sent</em>
+                          <em className="cashier-wish-sent">✓ Wish Auto-Sent</em>
                         </span>
                         {c.values.phone && (
                           <a
                             href={buildWhatsAppUrl(c.values.phone, bdayMsg)}
                             target="_blank"
                             rel="noreferrer"
-                            style={{
-                              background: '#15803d',
-                              color: '#fff',
-                              padding: '6px 10px',
-                              borderRadius: '6px',
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              textDecoration: 'none',
-                            }}
+                            className="cashier-wa-btn"
                           >
                             📲 WhatsApp Wish ({c.values.phone}) ↗
                           </a>
@@ -1133,7 +1114,7 @@ export default function Cashier({
                           <Calendar size={13} /> Book Table for {c.values.name.split(' ')[0]}
                         </button>
                         {bdayToday && (
-                          <span className="crm-btn bday" style={{ cursor: 'default' }}>
+                          <span className="crm-btn bday">
                             <Cake size={13} /> ✓ Birthday Wish Auto-Sent (No Allow)
                           </span>
                         )}
@@ -1248,7 +1229,7 @@ export default function Cashier({
                     <th>Table / Member / Waiter</th>
                     <th>Items & Notes</th>
                     <th>Kitchen & Service Stage</th>
-                    <th>Order Value</th>
+                    <th className="cashier-money">Order Value</th>
                     <th>Payment / Receipt</th>
                   </tr>
                 </thead>
@@ -1280,7 +1261,7 @@ export default function Cashier({
                         <td>
                           <strong>{order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'}</strong>
                           {order.customerName && (
-                            <small style={{ display: 'block', color: '#681a32', fontWeight: 700 }}>
+                            <small className="cashier-member-meta">
                               👑 {order.customerName} ({order.customerId || order.membershipTier})
                             </small>
                           )}
@@ -1334,10 +1315,10 @@ export default function Cashier({
                             </small>
                           )}
                         </td>
-                        <td>
+                        <td className="cashier-money">
                           <strong>{money(order.total)}</strong>
                           {order.membershipDiscount ? (
-                            <small style={{ display: 'block', color: '#15803d', fontWeight: 700 }}>
+                            <small className="cashier-eligible">
                               Eligible: {order.membershipDiscount}% Off (Ask Allow)
                             </small>
                           ) : null}

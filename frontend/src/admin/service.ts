@@ -79,6 +79,9 @@ export async function serviceRequest(path: string, body?: unknown) {
     cache: 'no-store',
   })
   const data = await response.json().catch(() => ({ error: 'Server unavailable. Check your connection.' }))
+  // The sign-in ended (8-hour limit, blocked login, or the server restarted in demo mode): Auth.tsx shows the
+  // sign-in page instead of leaving the screen stuck on a "connection lost" message.
+  if (response.status === 401) window.dispatchEvent(new Event('restaurant-signed-out'))
   if (!response.ok) throw new Error(data.error || 'Unable to reach the restaurant server.')
   return data
 }

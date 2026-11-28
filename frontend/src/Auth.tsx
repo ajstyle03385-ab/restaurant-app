@@ -63,11 +63,14 @@ async function request(path: string, body?: object) {
 }
 
 function Login({
+  sessionEnded = false,
   onLogin,
   demoRoles,
   demoLocked,
   onDemoUnlock,
 }: {
+  /** The person was signed out while working (time limit, blocked login or a server restart). */
+  sessionEnded?: boolean
   onLogin: (user: User) => void
   demoRoles: DemoRoleOption[]
   /** Hosted demo that still needs its access code on this browser. */
@@ -200,6 +203,11 @@ function Login({
           <p className="login-eyebrow">WELCOME BACK</p>
           <h2>Sign in to your station</h2>
           <p className="login-intro">Choose a station below for instant access or sign in with your staff credentials.</p>
+          {sessionEnded && (
+            <div className="login-error" role="alert">
+              You were signed out. Please sign in again to continue; orders already sent are safe.
+            </div>
+          )}
 
           {demoLocked && !demoRoles.length && (
             <form className="quick-station-box demo-unlock" onSubmit={unlockDemo}>
@@ -334,6 +342,8 @@ function AuthenticatedApp() {
   const [alerts, setAlerts] = useState<RealtimeEvent[]>([])
   const [unread, setUnread] = useState(0)
   const [alertsOpen, setAlertsOpen] = useState(false)
+  /** The sign-in ended while a screen was open; the sign-in page explains it once. */
+  const [sessionEnded, setSessionEnded] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -384,6 +394,18 @@ function AuthenticatedApp() {
       }
     })
   }, [user])
+
+  // A screen found out its sign-in is no longer valid: go back to the sign-in page and say why.
+  useEffect(() => {
+    const signedOut = () => {
+      setUser(current => {
+        if (current) setSessionEnded(true)
+        return null
+      })
+    }
+    window.addEventListener('restaurant-signed-out', signedOut)
+    return () => window.removeEventListener('restaurant-signed-out', signedOut)
+  }, [])
 
   useEffect(() => {
     if (!liveToast) return
@@ -591,7 +613,7 @@ function AuthenticatedApp() {
     <Routes>
       <Route
         path="/login"
-        element={user ? <Navigate to={homes[user.role]} replace /> : <Login onLogin={setUser} demoRoles={demoRoles} demoLocked={demoLocked} onDemoUnlock={roles => { setDemoRoles(roles); setDemoLocked(false) }} />}
+        element={user ? <Navigate to={homes[user.role]} replace /> : <Login sessionEnded={sessionEnded} onLogin={next => { setSessionEnded(false); setUser(next) }} demoRoles={demoRoles} demoLocked={demoLocked} onDemoUnlock={roles => { setDemoRoles(roles); setDemoLocked(false) }} />}
       />
       <Route path="/manager" element={protect(['owner', 'manager'], <Manager />)} />
       <Route

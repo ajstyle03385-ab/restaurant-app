@@ -1,7 +1,7 @@
 import { io, type Socket } from 'socket.io-client'
 import { z } from 'zod'
 import { orderListSchema, cancelledOrderSchema, orderKey, dataKey, dataSchema, ensurePkrWorkspace, type Order, type AdminData, type CancelledOrder } from './model'
-import { paymentKey } from './payments'
+import { paymentKey, refundSchema, type Refund } from './payments'
 
 export type RealtimeEvent = {
   type:
@@ -10,6 +10,7 @@ export type RealtimeEvent = {
     | 'order:item-toggled'
     | 'order:waiter-called'
     | 'order:cancelled'
+    | 'order:refunded'
     | 'order:bill-requested'
     | 'order:items-added'
     | 'order:paid'
@@ -20,6 +21,8 @@ export type RealtimeEvent = {
     | 'menu:availability'
     | 'cash:updated'
   itemId?: number
+  /** The restaurant it happened in; screens of another branch never get it. */
+  branch?: string
   /** Roles that should see a toast for this event; everyone when omitted. */
   audience?: string[]
   orderId?: string
@@ -49,6 +52,8 @@ function ensureSocket() {
       withCredentials: true,
     })
     socket.on('restaurant:event', (payload: RealtimeEvent) => {
+      // Every restaurant of the company shares one server; a screen only reacts to its own branch.
+      if (payload.branch && session.branch && payload.branch !== session.branch) return
       for (const listener of listeners) {
         try {
           listener(payload)
@@ -86,14 +91,63 @@ export async function serviceRequest(path: string, body?: unknown) {
   return data
 }
 
+// ---------------------------------------------------------------- who is signed in, and where
+
+const session = { branch: '', demo: false }
+/** Set by Auth.tsx once the sign-in is known: the branch being worked in, and whether this is the demo. */
+export function setSession(next: { branch: string; demo: boolean }) {
+  if (next.branch !== session.branch) latest = null
+  session.branch = next.branch
+  session.demo = next.demo
+}
+/** True on the demo install (sample data, one-click stations). A real restaurant never sees demo wording. */
+export const isDemoMode = () => session.demo
+export const activeBranch = () => session.branch
+
+const branchKey = 'restaurant-branch'
+/**
+ * Menu, orders and payments are cached in this browser. They belong to one branch, so when the branch
+ * changes (the owner switched, or another person signed in on this tablet) the cache is thrown away.
+ * Returns true when it was cleared.
+ */
+export function claimBranchCache(branch: string): boolean {
+  if (localStorage.getItem(branchKey) === branch) return false
+  for (const key of [dataKey, orderKey, paymentKey, 'restaurant-kds-station-view']) localStorage.removeItem(key)
+  localStorage.setItem(branchKey, branch)
+  latest = null
+  return true
+}
+
+/**
+ * How far back this screen needs orders. Order-taking screens need only today (0 = the server's live window);
+ * the cashier and the admin ask for more. Changing it refetches.
+ */
+let historyDays = 0
+export function setHistoryDays(days: number) {
+  if (days === historyDays) return
+  historyDays = days
+  latest = null
+}
+
+/** The last full answer from the server, so "nothing changed" answers cost nothing. */
+let latest: { version: number; orders: Order[] } | null = null
+
 export async function refreshOrders(): Promise<Order[]> {
   ensureSocket()
-  const data = await serviceRequest('orders')
+  const asked = historyDays
+  const data = await serviceRequest('orders?days=' + asked + (latest ? '&v=' + latest.version : ''))
+  if (data.unchanged && latest) return latest.orders
   const orders = orderListSchema.parse(data.orders)
+  // A reply that crossed a branch switch or a longer history request is not kept as "the latest".
+  if (asked === historyDays && (!data.branch || !session.branch || data.branch === session.branch)) {
+    latest = typeof data.version === 'number' ? { version: data.version, orders } : null
+  }
   localStorage.setItem(orderKey, JSON.stringify(orders))
   localStorage.setItem(paymentKey, JSON.stringify(data.payments))
   const cancelled = z.array(cancelledOrderSchema).safeParse(data.cancelled ?? [])
   if (cancelled.success) cancelledCache = cancelled.data
+  const refunds = z.array(refundSchema).safeParse(data.refunds ?? [])
+  if (refunds.success) refundCache = refunds.data
   if (data.workspace) {
     const parsedWorkspace = dataSchema.safeParse(data.workspace)
     if (parsedWorkspace.success) {
@@ -108,6 +162,83 @@ export async function refreshOrders(): Promise<Order[]> {
   }
   window.dispatchEvent(new Event('restaurant-payments-changed'))
   return orders
+}
+
+let refundCache: Refund[] = []
+/** Refunds as of the last refresh. Changes are announced with the "restaurant-payments-changed" event. */
+export const refundList = () => refundCache
+/** How much of a payment has been given back so far, in cents. */
+export const refundedCents = (paymentId: string) => refundCache.filter(refund => refund.paymentId === paymentId).reduce((sum, refund) => sum + refund.amountCents, 0)
+
+/** Owner or manager gives money back on a paid bill (all of it or a part), with a reason. */
+export async function refundOrder(orderId: string, amount: string, reason: string, id: string = crypto.randomUUID()) {
+  await serviceRequest('orders/' + encodeURIComponent(orderId) + '/refund', { id, amount, reason })
+  latest = null
+  return refreshOrders()
+}
+
+// ---------------------------------------------------------------- shifts and the cash drawer
+
+export type MethodTotals = { Cash: number; Card: number; Online: number }
+export type ShiftTotals = {
+  openedAt: string
+  orders: number
+  salesCents: MethodTotals
+  refundsCents: MethodTotals
+  cashAddedCents: number
+  cashRemovedCents: number
+  cancelledOrders: number
+  cancelledValueCents: number
+  /** What the drawer should hold right now. */
+  expectedCashCents: number
+}
+export type Shift = ShiftTotals & { id: string; closedAt: string; closedBy: string; closedByRole: string; note: string; countedCashCents: number; differenceCents: number }
+export type CashMovement = { id: string; type: 'add' | 'remove'; amountCents: number; reason: string; note: string; by: string; byRole: string; at: string }
+
+/** The shift running now and the closed ones (cashier: last 3; owner and manager: last 60). */
+export const getShift = (): Promise<{ current: ShiftTotals; shifts: Shift[] }> => serviceRequest('shift')
+/** Closes the shift with the cash counted in the drawer (e.g. "12500" or "12500.50"). */
+export const closeShift = (counted: string, note = '', id: string = crypto.randomUUID()): Promise<{ shift: Shift; current: ShiftTotals }> =>
+  serviceRequest('shift/close', { id, counted, note })
+/** Owner and manager: every cash movement, newest first, and what the drawer holds. */
+export const getCashBook = (): Promise<{ movements: CashMovement[]; cashInHandCents: number }> => serviceRequest('cash')
+/** Owner or manager puts cash in or takes cash out, always with a reason. */
+export const moveCash = (type: 'add' | 'remove', amount: string, reason: string, note = '', id: string = crypto.randomUUID()): Promise<{ movements: CashMovement[]; cashInHandCents: number }> =>
+  serviceRequest('cash', { id, type, amount, reason, note })
+
+// ---------------------------------------------------------------- branches
+
+export type Branch = { id: string; name: string; active: boolean; createdAt: string }
+export type BranchFigures = {
+  id: string
+  name: string
+  logo: string
+  orders: number
+  salesCents: MethodTotals
+  refundsCents: MethodTotals
+  totalSalesCents: number
+  totalRefundsCents: number
+  netSalesCents: number
+  cancelledOrders: number
+  cancelledValueCents: number
+  openOrders: number
+  cashInHandCents: number
+}
+export type BranchSummary = {
+  period: 'today' | '7d' | '30d'
+  branches: BranchFigures[]
+  total: { orders: number; totalSalesCents: number; totalRefundsCents: number; netSalesCents: number; cancelledOrders: number; cancelledValueCents: number; openOrders: number; cashInHandCents: number }
+}
+export const getBranches = (): Promise<{ branches: Branch[] }> => serviceRequest('branches')
+export const createBranch = (name: string): Promise<{ branch: Branch }> => serviceRequest('branches', { name })
+export const updateBranch = (id: string, change: { name?: string; active?: boolean }): Promise<{ branch: Branch }> => serviceRequest('branches/' + encodeURIComponent(id), change)
+/** Owner only: every open branch's figures for today, 7 days or 30 days, and the company total. */
+export const getBranchSummary = (period: BranchSummary['period']): Promise<BranchSummary> => serviceRequest('branches/summary?period=' + period)
+/** Owner moves to another restaurant. The page reloads so every screen starts clean in that branch. */
+export async function switchBranch(id: string) {
+  await serviceRequest('branch', { branch: id })
+  claimBranchCache(id)
+  window.location.reload()
 }
 
 let cancelledCache: CancelledOrder[] = []

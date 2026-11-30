@@ -60,7 +60,7 @@ export const stationSchema = z.object({
   staff: z.array(z.string().max(80)).max(50).default([]),
 })
 export type Station = z.infer<typeof stationSchema>
-export const settingsSchema = z.object({ name: z.string().trim().min(1).max(100), phone: z.string().max(40), address: z.string().max(250), tagline: z.string().max(80).optional(), timeZone: z.enum(TIME_ZONES).default('Asia/Karachi'), currency: z.literal('PKR').optional(), taxes: z.array(taxPresetSchema).max(10).optional(), stations: z.array(stationSchema).max(20).optional() })
+export const settingsSchema = z.object({ name: z.string().trim().min(1).max(100), phone: z.string().max(40), address: z.string().max(250), tagline: z.string().max(80).optional(), /** Logo as a small image (data URL), shown in the top bar and printed on bills. */ logo: z.string().max(400_000).optional(), /** Last line on printed bills, e.g. "Thank you, come again". */ receiptFooter: z.string().max(160).optional(), timeZone: z.enum(TIME_ZONES).default('Asia/Karachi'), currency: z.literal('PKR').optional(), taxes: z.array(taxPresetSchema).max(10).optional(), stations: z.array(stationSchema).max(20).optional() })
 export const dataSchema = z.object({ version: z.literal(1), records: z.record(z.array(recordSchema)), settings: settingsSchema, demoSeedVersion: z.number().int().optional() })
 export type AdminData = z.infer<typeof dataSchema>
 export const dataKey = 'restaurant-admin-us-v1'

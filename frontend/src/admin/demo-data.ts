@@ -148,8 +148,23 @@ export function seedDemoWorkspace(data: AdminData, orders: Order[], now = new Da
   }
 }
 
+/**
+ * Sample members, bookings and DEMO orders are only for the demo install. A real restaurant starts with
+ * its own empty menu and never gets sample records. Auth.tsx switches this on when the server says "demo".
+ */
+let sampleData = false
+export function setSampleData(on: boolean) {
+  sampleData = on
+}
+
+/** What a new restaurant starts with: tables to rename, and an empty menu to fill in. */
+function emptyRestaurant(): AdminData {
+  const start = initialData()
+  return { ...start, settings: { ...start.settings, name: 'My Restaurant' }, records: { ...start.records, menu: [] } }
+}
+
 export function loadDemoWorkspace() {
-  let data: AdminData = initialData()
+  let data: AdminData = sampleData ? initialData() : emptyRestaurant()
   try {
     const raw = localStorage.getItem(dataKey)
     if (raw) {
@@ -160,7 +175,7 @@ export function loadDemoWorkspace() {
       }
     }
   } catch {
-    data = initialData()
+    data = sampleData ? initialData() : emptyRestaurant()
   }
   let orders: Order[] = []
   try {
@@ -172,6 +187,7 @@ export function loadDemoWorkspace() {
   } catch {
     orders = []
   }
+  if (!sampleData) return { data, orders }
   const seeded = seedDemoWorkspace(data, orders)
   if (data.demoSeedVersion !== version) {
     try {

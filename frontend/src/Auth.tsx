@@ -30,12 +30,23 @@ import Manager from './Manager'
 import Store from './Store'
 import AvailabilityBoard from './admin/AvailabilityBoard'
 import HrKiosk from './hr/HrKiosk'
-import { subscribeRealtime, playNotificationChime, type RealtimeEvent } from './admin/service'
+import {
+  subscribeRealtime,
+  playNotificationChime,
+  alertDevice,
+  enableDeviceAlerts,
+  setSession,
+  claimBranchCache,
+  switchBranch,
+  type RealtimeEvent,
+} from './admin/service'
+import { loadDemoWorkspace, setSampleData } from './admin/demo-data'
 import { MAIN_STATION, assignedStations, savedStations } from './admin/stations'
 import './Auth.css'
 
 type Role = 'owner' | 'manager' | 'cashier' | 'waiter' | 'kitchen' | 'store'
-type User = { hosted?: boolean; id: string; name: string; role: Role }
+type User = { hosted?: boolean; id: string; name: string; role: Role; branch?: string }
+type BranchOption = { id: string; name: string }
 type DemoRoleOption = { id: string; username: string; name: string; role: Role; badge: string }
 
 const homes: Record<Role, string> = {
@@ -331,6 +342,37 @@ function Login({
   )
 }
 
+/** Whether the server is the demo install. Known after the first answer from the server, before any screen is drawn. */
+let demoInstall = false
+
+/** Heading of the device notification for an alert; the alert's own sentence is the body. */
+function alertTitle(event: RealtimeEvent) {
+  switch (event.type) {
+    case 'order:waiter-called':
+      return 'Pick up now'
+    case 'order:cancelled':
+      return 'Order cancelled'
+    case 'order:created':
+      return 'New order'
+    case 'order:items-added':
+      return 'Items added to an order'
+    case 'order:advanced':
+      return event.status === 'Ready' ? 'Order ready' : 'Kitchen update'
+    case 'order:bill-requested':
+      return 'Bill requested'
+    case 'order:paid':
+      return 'Bill paid'
+    case 'order:refunded':
+      return 'Refund given'
+    case 'menu:availability':
+      return 'Dish availability'
+    case 'cash:updated':
+      return 'Cash drawer'
+    default:
+      return 'Restaurant alert'
+  }
+}
+
 function AuthenticatedApp() {
   const [user, setUser] = useState<User | null>(null)
   const [demoRoles, setDemoRoles] = useState<DemoRoleOption[]>([])
@@ -344,17 +386,51 @@ function AuthenticatedApp() {
   const [alertsOpen, setAlertsOpen] = useState(false)
   /** The sign-in ended while a screen was open; the sign-in page explains it once. */
   const [sessionEnded, setSessionEnded] = useState(false)
+  /** Restaurants the owner can move between (empty for everyone else) and the one being worked in. */
+  const [branches, setBranches] = useState<BranchOption[]>([])
+  const [branch, setBranch] = useState<BranchOption>({ id: 'main', name: '' })
+  /** Name and logo of this branch, from its settings; refreshed whenever the settings change. */
+  const [brand, setBrand] = useState<{ name: string; logo: string }>({ name: '', logo: '' })
+  const [canNotify, setCanNotify] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
   const navigate = useNavigate()
   const location = useLocation()
+
+  /**
+   * Everything that must be settled before a screen is drawn for someone: this browser's cached menu and
+   * orders belong to their branch (or are thrown away), and sample data is only ever used on the demo.
+   */
+  function enter(next: User) {
+    const id = next.branch || 'main'
+    claimBranchCache(id)
+    setSession({ branch: id, demo: demoInstall })
+    setSampleData(demoInstall)
+    setBranch(current => (current.id === id ? current : { id, name: '' }))
+    setUser(next)
+  }
+
+  /** Branch names for the top bar; the owner also gets the list to switch between. */
+  function loadBranches() {
+    request('me')
+      .then(data => {
+        if (data.branch) setBranch(data.branch)
+        setBranches(Array.isArray(data.branches) ? data.branches : [])
+      })
+      .catch(() => {})
+  }
 
   useEffect(() => {
     let alive = true
     Promise.all([
       request('me').then(data => {
-        if (alive) setUser(data.user)
+        if (!alive) return
+        demoInstall = Boolean(data.demoMode)
+        enter(data.user)
+        if (data.branch) setBranch(data.branch)
+        setBranches(Array.isArray(data.branches) ? data.branches : [])
       }).catch(() => {}),
       request('demo-roles').then(data => {
         if (!alive) return
+        demoInstall = demoInstall || Boolean(data.enabled)
         if (Array.isArray(data.roles)) setDemoRoles(data.roles)
         setDemoLocked(Boolean(data.locked))
       }).catch(() => {}),
@@ -365,6 +441,25 @@ function AuthenticatedApp() {
       alive = false
     }
   }, [])
+
+  // The branch's own name and logo in the top bar, kept in step with its settings.
+  useEffect(() => {
+    if (!user) return
+    const read = () => {
+      try {
+        const settings = loadDemoWorkspace().data.settings
+        setBrand(current => (current.name === settings.name && current.logo === (settings.logo || '') ? current : { name: settings.name, logo: settings.logo || '' }))
+      } catch {
+        // The top bar simply keeps what it showed.
+      }
+    }
+    read()
+    const events = ['restaurant-payments-changed', 'restaurant-workspace-changed', 'storage']
+    for (const name of events) window.addEventListener(name, read)
+    return () => {
+      for (const name of events) window.removeEventListener(name, read)
+    }
+  }, [user])
 
   useEffect(() => {
     if (!user) return
@@ -379,6 +474,12 @@ function AuthenticatedApp() {
         // Kept in the bell menu, so an alert missed while away from the screen can still be read.
         setAlerts(current => [event, ...current].slice(0, 30))
         setUnread(count => count + 1)
+        // A Chrome notification too, so it is seen with the tablet on another tab or the screen dimmed.
+        // The kitchen and waiter screens already send their own for the alerts they handle in detail.
+        const own =
+          (user.role === 'kitchen' && newWork) ||
+          (user.role === 'waiter' && ['order:advanced', 'order:waiter-called', 'order:item-toggled'].includes(event.type))
+        if (!own) alertDevice(alertTitle(event), event.message, 'restaurant-' + event.type)
         if (event.type === 'order:waiter-called' || event.type === 'order:cancelled') {
           playNotificationChime('ready')
           window.setTimeout(() => playNotificationChime('ready'), 450)
@@ -413,6 +514,13 @@ function AuthenticatedApp() {
     return () => clearTimeout(timer)
   }, [liveToast])
 
+  async function turnOnNotifications() {
+    const result = await enableDeviceAlerts()
+    setCanNotify(result === 'granted')
+    if (result === 'granted') alertDevice('Notifications are on', 'Alerts for this station will also show here.', 'restaurant-test')
+    else setError(result === 'unsupported' ? 'This browser can not show notifications.' : 'Notifications are blocked. Allow them for this site in the browser settings.')
+  }
+
   async function logout() {
     if (user?.hosted) {
       window.location.href = '/signout-with-chatgpt?return_to=/'
@@ -430,7 +538,7 @@ function AuthenticatedApp() {
   async function switchStationRole(role: Role, targetPath?: string) {
     try {
       const { user: switched } = await request('demo-switch', { role })
-      setUser(switched)
+      enter(switched)
       setError('')
       navigate(targetPath || homes[switched.role as Role])
     } catch {
@@ -449,6 +557,7 @@ function AuthenticatedApp() {
     { path: '/admin', label: 'Admin', role: 'owner' as Role, icon: LayoutDashboard },
     { path: '/store', label: 'Store', role: 'store' as Role, icon: Warehouse },
   ]
+  const shownBranch = brand.name || branch.name
   const alertTime = (event: RealtimeEvent) =>
     new Date(event.timestamp).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
   /** Colour group of an alert: what kind of attention it needs. */
@@ -469,9 +578,27 @@ function AuthenticatedApp() {
     ) : (
       <>
         <div className="session-bar">
-          <span className="session-brand" aria-hidden="true">
-            <UtensilsCrossed size={18} />
+          <span className={'session-brand' + (brand.logo ? ' has-logo' : '')} aria-hidden="true">
+            {brand.logo ? <img src={brand.logo} alt="" /> : <UtensilsCrossed size={18} />}
           </span>
+          {branches.length > 1 ? (
+            <select
+              className="session-branch"
+              aria-label="Restaurant branch"
+              value={branch.id}
+              onChange={event => {
+                void switchBranch(event.target.value).catch(() => setError('Could not switch branch.'))
+              }}
+            >
+              {branches.map(option => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            shownBranch && <span className="session-branch-name">{shownBranch}</span>
+          )}
           <div className="session-pipeline">
             {navItems.map(item => {
               const Icon = item.icon
@@ -539,6 +666,11 @@ function AuthenticatedApp() {
                       ×
                     </button>
                   </div>
+                  {!canNotify && typeof Notification !== 'undefined' && (
+                    <button type="button" className="session-notify" onClick={() => void turnOnNotifications()}>
+                      <BellRing size={16} /> Turn on notifications on this device
+                    </button>
+                  )}
                   {alerts.length === 0 ? (
                     <p className="session-alert-empty">Nothing yet. New orders, ready dishes and kitchen calls show up here.</p>
                   ) : (
@@ -613,7 +745,7 @@ function AuthenticatedApp() {
     <Routes>
       <Route
         path="/login"
-        element={user ? <Navigate to={homes[user.role]} replace /> : <Login sessionEnded={sessionEnded} onLogin={next => { setSessionEnded(false); setUser(next) }} demoRoles={demoRoles} demoLocked={demoLocked} onDemoUnlock={roles => { setDemoRoles(roles); setDemoLocked(false) }} />}
+        element={user ? <Navigate to={homes[user.role]} replace /> : <Login sessionEnded={sessionEnded} onLogin={next => { setSessionEnded(false); enter(next); loadBranches() }} demoRoles={demoRoles} demoLocked={demoLocked} onDemoUnlock={roles => { setDemoRoles(roles); setDemoLocked(false) }} />}
       />
       <Route path="/manager" element={protect(['owner', 'manager'], <Manager />)} />
       <Route

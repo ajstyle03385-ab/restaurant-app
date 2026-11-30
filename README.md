@@ -9,6 +9,17 @@ This branch is the real product for a company with several restaurants. It diffe
   for the others). A staff login belongs to one branch; the owner switches with the select in the top bar.
   Admin → Branches: add / rename / close branches and see every branch's sales, refunds, cancelled orders,
   open orders and cash drawer together (today / 7 days / 30 days), owner only.
+- **Restaurants sharing one place** (backend/src/brands.ts, frontend/src/admin/brands.ts): two or more restaurants on
+  the same floor with the same tables, waiters, kitchen and ONE cash drawer, but each with its own menu, logo, bill
+  heading and accounts. Set up in Admin → Settings & Backup → Restaurants in this place; each menu item gets a
+  restaurant in Menu & Pricing. Waiter and POS show one menu tab per restaurant, and one order may hold dishes of
+  both. The server stamps the restaurant on every ordered dish. The cashier takes one payment for the order and
+  chooses what to print: both together, or one restaurant's bill with its own logo. The payment records each
+  restaurant's part (its dishes plus its share of discount and tax, adding up exactly); refunds on a shared bill
+  name the restaurant; Payments & Cash and the shift report show sales per restaurant. With fewer than two
+  restaurants none of this shows. (A *branch* is different: a separate place with its own everything.)
+- **Local preview of this version**: build both parts, then `node scripts/preview-client.mjs` → http://127.0.0.1:3002
+  (real mode, data in backend/data-preview, ignored by git).
 - **Orders in real tables** (backend/src/order-store.ts): one row per order, payment, cancelled order, refund,
   cash movement and shift. Screens get open orders plus the last 2 days; the cashier asks for 35 days and the admin
   for 92 (`setHistoryDays`), so reports cover 3 months. A refresh that finds nothing new costs one tiny answer.

@@ -282,7 +282,7 @@ export default function Kitchen({ management = false, userId }: { management?: b
           <ChefHat size={31} />
           <div>
             <h1>Kitchen Display</h1>
-            <p>Table & Co. · {screenName ? screenName + ' · ' : ''}Live order queue</p>
+            <p>{screenName ? screenName + ' · ' : ''}Live order queue</p>
           </div>
         </div>
         <div className="kitchen-clock">
@@ -647,7 +647,7 @@ export default function Kitchen({ management = false, userId }: { management?: b
         )}
         <footer className="kitchen-footer">
           <span>Rush/VIP prioritized · Oldest orders first · Delay alert after 20 minutes</span>
-          <span>Real-time Socket.IO + 2.5s sync</span>
+          <span>Updates live</span>
         </footer>
       </main>
     </div>

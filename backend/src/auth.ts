@@ -206,6 +206,8 @@ const loginSchema = z.object({
 authRouter.get('/demo-roles', (req, res) => {
   const open = demoMode && demoUnlocked(req)
   res.json({
+    // The name on the sign-in page, before anyone has signed in to a branch. Set APP_NAME to the company's name.
+    appName: (process.env.APP_NAME || '').trim().slice(0, 60) || 'Restaurant Manager',
     enabled: demoMode,
     // The demo is on, but this browser has not typed the access code yet.
     locked: demoMode && !open,

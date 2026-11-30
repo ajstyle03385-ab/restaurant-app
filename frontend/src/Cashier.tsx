@@ -69,7 +69,7 @@ export default function Cashier({
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All')
-  const [name, setName] = useState('Table & Co.')
+  const [name, setName] = useState('')
 
   // Reception: Customer CRM, Wishes & Discount Allow Prompt state
   const [customerLookupQuery, setCustomerLookupQuery] = useState('')
@@ -1385,7 +1385,7 @@ export default function Cashier({
 
         <footer className="cashier-footer">
           <span>Reception, Table Booking & Cashier · {name}</span>
-          <span>Live Socket.IO + 2.5s sync across Waiter, Kitchen, Cashier & Manager</span>
+          <span>Updates live across waiter, kitchen, cashier and manager</span>
         </footer>
       </main>
       {bill && (

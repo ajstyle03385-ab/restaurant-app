@@ -255,7 +255,7 @@ function AlertsForm({ data, reload }: { data: AlertsData; reload: (message?: str
       <div className="store-fields">
         <label className="store-field">
           <span>Branch / restaurant name (shown in the alert)</span>
-          <input maxLength={80} value={branch} onChange={e => setBranch(e.target.value)} placeholder="e.g. Table & Co. — Gulberg" />
+          <input maxLength={80} value={branch} onChange={e => setBranch(e.target.value)} placeholder="e.g. Pave Cafe — Gulberg" />
         </label>
       </div>
       <div className="store-numbers">

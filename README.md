@@ -1,5 +1,37 @@
 # Restaurant software foundation
 
+## Client version: branch `client/multi-branch` (the demo stays on `main`)
+
+This branch is the real product for a company with several restaurants. It differs from the demo on `main`:
+
+- **Branches, one link** (backend/src/branches.ts): every restaurant has its own menu, tables, settings, logo,
+  orders, payments, stock and HR, each in its own database files (`data/` for the first branch, `data/branches/<id>/`
+  for the others). A staff login belongs to one branch; the owner switches with the select in the top bar.
+  Admin → Branches: add / rename / close branches and see every branch's sales, refunds, cancelled orders,
+  open orders and cash drawer together (today / 7 days / 30 days), owner only.
+- **Orders in real tables** (backend/src/order-store.ts): one row per order, payment, cancelled order, refund,
+  cash movement and shift. Screens get open orders plus the last 2 days; the cashier asks for 35 days and the admin
+  for 92 (`setHistoryDays`), so reports cover 3 months. A refresh that finds nothing new costs one tiny answer.
+  The old single-JSON storage is imported once on first start and left in place as a safety copy.
+- **Money**: refunds (owner/manager, part refunds, reason required), shift close with a cash count and the
+  difference recorded, and a cash book that records every movement in and out (owner and manager).
+- **Bills carry the branch's own branding**: logo, name, address, phone and a footer line from that branch's
+  Settings & Backup. Receipts are real (`RCPT-…` reference, optional card slip / transfer number), never "DEMO".
+- **No sample data** on a real install: a new branch starts with an empty menu. Sample members and DEMO orders
+  appear only when the server runs in demo mode.
+- **Menu and prices are the admin's**: a waiter or cashier can add guests and bookings but can not change the menu,
+  prices, tables, taxes or settings (server-enforced in `POST /workspace`).
+- **Device notifications**: bell menu → "Turn on notifications on this device" (needs HTTPS). Every alert of the
+  station also arrives as a Chrome notification.
+- **Daily backups** (backend/src/backup.ts) into `data/backups/<date>/`, 14 days kept. Copy that folder off the
+  server as well. **Forgotten owner password**: `node dist/reset-password.js` (see DEPLOY.md, section 6).
+- **Sign-in page name**: `APP_NAME` on the server (default "Restaurant Manager").
+- **Install on a VPS with HTTPS**: `deploy/` (Docker Compose + Caddy), steps in DEPLOY.md section 6.
+- Attendance machines: a new machine shows as "new" in every open branch; the branch that approves it owns it.
+
+Known limits: reports look back 92 days at most on screen (older records stay in the database); the Windows
+desktop app in `desktop/` has not been rebuilt or tested with branches; WhatsApp uses one connection for the company.
+
 ## Look and feel (November 2026 redesign)
 
 Every screen uses one design system, defined as CSS variables at the top of `frontend/src/index.css`: light grey

@@ -144,7 +144,7 @@ export default function Overview({
             Live · {data.settings.tagline || 'Main branch'}
           </div>
           <h1>
-            {data.settings.name || 'Table & Co.'} <span>Executive Control</span>
+            {data.settings.name} <span>Executive Control</span>
           </h1>
           <p>
             End-to-end real-time synchronization across Waiter Tablets, Kitchen KDS, Cashier Counter, and Stock.

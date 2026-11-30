@@ -457,7 +457,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             </div>
           ))}
         </nav>
-        <div className="side-footer">Table & Co. · Real-time OS</div>
+        <div className="side-footer">{data.settings.name}</div>
       </aside>
 
       <header className="restaurant-top">

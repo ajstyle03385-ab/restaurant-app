@@ -74,12 +74,18 @@ async function request(path: string, body?: object) {
 }
 
 function Login({
+  appName,
+  demoOn,
   sessionEnded = false,
   onLogin,
   demoRoles,
   demoLocked,
   onDemoUnlock,
 }: {
+  /** The company's name for the sign-in page (APP_NAME on the server). */
+  appName: string
+  /** Demo install: one-click stations and the demo wording are shown. */
+  demoOn: boolean
   /** The person was signed out while working (time limit, blocked login or a server restart). */
   sessionEnded?: boolean
   onLogin: (user: User) => void
@@ -149,11 +155,12 @@ function Login({
         <div className="login-brand">
           <UtensilsCrossed size={29} />
           <div>
-            TABLE & CO.<small>PEAK RESTAURANT OS · V2.0</small>
+            {appName}
+            <small>Orders · Kitchen · Billing · Stock · Staff</small>
           </div>
         </div>
         <div className="story-copy">
-          <span className="story-kicker">END-TO-END CONNECTED SERVICE PIPELINE</span>
+          <span className="story-kicker">One connected service, from the table to the till</span>
           <h1>
             Waiter Tablet.<br />
             Kitchen KDS.<br />
@@ -195,25 +202,26 @@ function Login({
           </div>
         </div>
         <div className="story-bottom">
-          <span>Real-time Socket.IO + SQLite Unified Sync</span>
-          <span>EST. 2026</span>
+          <span>Every station updates live</span>
         </div>
       </section>
       <section className="login-panel">
         <div className="login-top">
           <span className="login-branch">
             <span className="live-dot" />
-            Main branch · Connected Hub
+            Connected
           </span>
-          <span>STAFF ACCESS</span>
+          <span>Staff sign in</span>
         </div>
         <div className="login-form-wrap">
           <div className="welcome-icon">
             <LockKeyhole size={25} />
           </div>
-          <p className="login-eyebrow">WELCOME BACK</p>
+          <p className="login-eyebrow">Welcome back</p>
           <h2>Sign in to your station</h2>
-          <p className="login-intro">Choose a station below for instant access or sign in with your staff credentials.</p>
+          <p className="login-intro">
+            {demoOn ? 'Choose a station below for instant access or sign in with your staff credentials.' : 'Sign in with the username and password your manager gave you.'}
+          </p>
           {sessionEnded && (
             <div className="login-error" role="alert">
               You were signed out. Please sign in again to continue; orders already sent are safe.
@@ -328,14 +336,15 @@ function Login({
           <div className="role-help">
             <ShieldCheck size={19} />
             <p>
-              All 6 stations are synced in real time.<br />
-              <span>Open multiple tabs or devices to watch live order flow.</span>
+              Your screen depends on your login: waiter, kitchen, cashier, store or admin.
+              <br />
+              <span>Forgot your password? Ask the owner to set a new one.</span>
             </p>
           </div>
         </div>
         <div className="login-bottom">
-          <span>TABLE & CO. © 2026</span>
-          <span>Connected Restaurant Operating System</span>
+          <span>{appName}</span>
+          <span>Restaurant management system</span>
         </div>
       </section>
     </main>
@@ -377,6 +386,7 @@ function AuthenticatedApp() {
   const [user, setUser] = useState<User | null>(null)
   const [demoRoles, setDemoRoles] = useState<DemoRoleOption[]>([])
   const [demoLocked, setDemoLocked] = useState(false)
+  const [appName, setAppName] = useState('Restaurant Manager')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [liveToast, setLiveToast] = useState<RealtimeEvent | null>(null)
@@ -431,6 +441,10 @@ function AuthenticatedApp() {
       request('demo-roles').then(data => {
         if (!alive) return
         demoInstall = demoInstall || Boolean(data.enabled)
+        if (typeof data.appName === 'string' && data.appName) {
+          setAppName(data.appName)
+          document.title = data.appName
+        }
         if (Array.isArray(data.roles)) setDemoRoles(data.roles)
         setDemoLocked(Boolean(data.locked))
       }).catch(() => {}),
@@ -750,7 +764,7 @@ function AuthenticatedApp() {
     <Routes>
       <Route
         path="/login"
-        element={user ? <Navigate to={homes[user.role]} replace /> : <Login sessionEnded={sessionEnded} onLogin={next => { setSessionEnded(false); enter(next); loadBranches() }} demoRoles={demoRoles} demoLocked={demoLocked} onDemoUnlock={roles => { setDemoRoles(roles); setDemoLocked(false) }} />}
+        element={user ? <Navigate to={homes[user.role]} replace /> : <Login appName={appName} demoOn={demoRoles.length > 0 || demoLocked} sessionEnded={sessionEnded} onLogin={next => { setSessionEnded(false); enter(next); loadBranches() }} demoRoles={demoRoles} demoLocked={demoLocked} onDemoUnlock={roles => { setDemoRoles(roles); setDemoLocked(false) }} />}
       />
       <Route path="/manager" element={protect(['owner', 'manager'], <Manager />)} />
       <Route

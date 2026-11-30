@@ -32,11 +32,13 @@ import {
 } from 'lucide-react'
 import './App.css'
 import { availabilityMap, useAvailability } from './admin/availability'
+import { brandOfItem, brandsOf } from './admin/brands'
 
 type Line = Order['lines'][number]
 
 const QUICK_NOTES = ['Less spicy', 'Extra spicy', 'No onions', 'Sauce on side', 'Well done', 'Allergy alert']
 const ALL = 'All items'
+const brandTabKey = 'restaurant-pos-brand-tab'
 
 /** A fitting icon for a menu category, guessed from its name; the admin can name categories anything. */
 const CATEGORY_ICONS: [RegExp, LucideIcon][] = [
@@ -67,7 +69,15 @@ export default function App() {
       price: Number(item.values.price),
       detail: item.values.detail,
       photo: item.values.photo,
+      brand: item.values.brand,
     }))
+  // Restaurants sharing this place: one menu tab each. Empty when the place is a single restaurant.
+  const brands = brandsOf(adminData.settings)
+  const [brandTab, setBrandTab] = useState(() => localStorage.getItem(brandTabKey) || '')
+  const activeBrand = brands.find(brand => brand.id === brandTab) || brands[0]
+  const brandIdOf = (item: { brand?: string }) => brandOfItem(brands, { brand: item.brand })?.id
+  /** The dishes of the open tab; the whole menu when there are no tabs. */
+  const tabMenu = activeBrand ? menu.filter(item => brandIdOf(item) === activeBrand.id) : menu
   const tables = (adminData.records.tables || []).filter(item => !item.archived)
   const [view, setView] = useState<'pos' | 'orders'>('pos')
   const [category, setCategory] = useState(ALL)
@@ -117,11 +127,25 @@ export default function App() {
   const occupiedTables = new Set(
     orders.filter(o => o.mode === 'Dine-in' && !payments.some(p => p.orderId === o.id)).map(o => o.table)
   )
-  const categories = [ALL, ...new Set(menu.map(item => item.category))]
-  const shown = menu.filter(
+  const categories = [ALL, ...new Set(tabMenu.map(item => item.category))]
+  const shown = tabMenu.filter(
     item => (category === ALL || item.category === category) && item.name.toLowerCase().includes(search.toLowerCase())
   )
   const qtyOf = (id: number) => lines.find(line => line.id === id)?.qty || 0
+  /** Restaurant of a dish in the cart, looked up on the menu (the server stamps it for good when the order is sent). */
+  const lineBrand = (id: number) => {
+    const item = menu.find(entry => entry.id === id)
+    return item ? brands.find(brand => brand.id === brandIdOf(item)) : undefined
+  }
+  const cartBrands = brands.filter(brand => lines.some(line => lineBrand(line.id)?.id === brand.id))
+
+  function openBrand(id: string) {
+    setBrandTab(id)
+    localStorage.setItem(brandTabKey, id)
+    // Each restaurant has its own categories, so the filter starts again.
+    setCategory(ALL)
+    setSearch('')
+  }
 
   function add(item: (typeof menu)[number]) {
     if (busy) return
@@ -242,10 +266,27 @@ export default function App() {
 
         {view === 'pos' ? (
           <>
+            {brands.length > 0 && (
+              <div className="pos-brands" role="tablist" aria-label="Restaurant menu">
+                {brands.map(brand => {
+                  const inCart = lines.filter(line => lineBrand(line.id)?.id === brand.id).reduce((sum, line) => sum + line.qty, 0)
+                  return (
+                    <button key={brand.id} role="tab" aria-selected={activeBrand?.id === brand.id} className={'pos-brand' + (activeBrand?.id === brand.id ? ' on' : '')} onClick={() => openBrand(brand.id)}>
+                      <span className="pos-brand-logo">{brand.logo ? <img src={brand.logo} alt="" /> : brand.name.slice(0, 1).toUpperCase()}</span>
+                      <span className="pos-brand-name">
+                        <strong>{brand.name}</strong>
+                        <small>{menu.filter(item => brandIdOf(item) === brand.id).length} dishes</small>
+                      </span>
+                      {inCart > 0 && <span className="pos-count">{inCart}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             <div className="pos-cats" role="tablist" aria-label="Menu categories">
               {categories.map(cat => {
                 const Icon = categoryIcon(cat)
-                const items = cat === ALL ? menu.length : menu.filter(item => item.category === cat).length
+                const items = cat === ALL ? tabMenu.length : tabMenu.filter(item => item.category === cat).length
                 return (
                   <button key={cat} role="tab" aria-selected={category === cat} className={'pos-cat' + (category === cat ? ' on' : '')} onClick={() => setCategory(cat)}>
                     <Icon size={26} strokeWidth={1.6} />
@@ -437,7 +478,10 @@ export default function App() {
                 <div className="pos-line" key={line.id}>
                   <span className="pos-line-art">{item?.photo ? <img src={item.photo} alt="" /> : <Icon size={22} strokeWidth={1.5} aria-hidden="true" />}</span>
                   <div className="pos-line-body">
-                    <strong>{line.name}</strong>
+                    <strong>
+                      {line.name}
+                      {cartBrands.length > 1 && lineBrand(line.id) && <span className="pos-line-brand">{lineBrand(line.id)!.name}</span>}
+                    </strong>
                     <div className="pos-line-row">
                       <span className="pos-line-price">{money(line.price)}</span>
                       <div className="pos-stepper mini">
@@ -460,6 +504,8 @@ export default function App() {
             })
           )}
         </div>
+
+        {cartBrands.length > 1 && <p className="pos-mixed">This order has dishes from {cartBrands.map(brand => brand.name).join(' and ')}.</p>}
 
         <div className="pos-note">
           <div className="pos-note-chips">

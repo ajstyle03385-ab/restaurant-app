@@ -5,6 +5,8 @@ export type Login = {
   username: string
   name: string
   role: Role
+  /** Id of the restaurant (branch) this login works in. */
+  branch: string
   active: boolean
   /** Employee this login belongs to; empty for a kitchen screen or someone not in the employee list. */
   employeeId: string

@@ -4,8 +4,8 @@
   Every colour, radius, shadow and font size comes from index.css.
 
   The 80 mm receipt (.print-receipt) and everything in @media print are for the thermal printer:
-  those rules are kept exactly as they were. The on-screen preview is only made more readable
-  inside a screen-only block.
+  those rules are kept exactly as they were (logo, footer and refund lines are added next to them,
+  print-safe). The on-screen preview is only made more readable inside a screen-only block.
 */
 
 .billing-overlay {
@@ -910,7 +910,476 @@
   box-shadow: var(--shadow-sm);
 }
 
-/* ---------- 80 mm receipt: unchanged, the thermal printer depends on it ---------- */
+/* ---------- Card / online: slip or transaction number ---------- */
+
+.billing-reference {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.billing-reference em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.billing-reference input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+.billing-reference input:focus {
+  border-color: var(--brand);
+}
+
+/* ---------- Refunds on a paid bill ---------- */
+
+.bill-row.refunded span:last-child {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.bill-row.net span {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.bill-refunds {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.bill-refunds h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.bill-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bill-chip.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.bill-chip.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.bill-chip.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.bill-refunds ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bill-refunds li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.bill-refunds li:first-child {
+  border-top: 0;
+}
+
+.bill-refunds li div {
+  min-width: 0;
+}
+
+.bill-refunds li strong {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bill-refunds li small {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.bill-refunds li b {
+  flex-shrink: 0;
+  color: var(--danger);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Giving money back must be possible, never the obvious tap */
+.billing-refund-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: var(--tap);
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.billing-refund-btn:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* ---------- Small dialogs: refund, close shift (same pattern as admin/CancelOrder.css) ---------- */
+
+.sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.sheet-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(520px, 100%);
+  max-height: 92dvh;
+  padding: 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.sheet-dialog header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sheet-dialog h2 {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.sheet-dialog header p {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.sheet-close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+
+.sheet-close:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* Label on the left, money on the right */
+.sheet-figures {
+  margin: 0;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.sheet-figures > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.sheet-figures > div:first-child {
+  border-top: 0;
+}
+
+.sheet-figures dt {
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.sheet-figures dt small {
+  margin-top: 1px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.sheet-figures dd {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sheet-figures .strong dt {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sheet-figures .strong dd {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.sheet-figures .money-out dd {
+  color: var(--danger);
+}
+
+.sheet-figures .money-in dd {
+  color: var(--ok);
+}
+
+.sheet-label,
+.sheet-field > span {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sheet-field em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.sheet-dialog input,
+.sheet-dialog textarea {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+.sheet-dialog input {
+  height: 48px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.sheet-dialog textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.sheet-dialog input:focus,
+.sheet-dialog textarea:focus {
+  border-color: var(--brand);
+}
+
+.sheet-dialog input.sheet-money {
+  height: 56px;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sheet-dialog input.sheet-money::placeholder {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.sheet-dialog input.invalid {
+  border-color: var(--danger);
+}
+
+.sheet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sheet-chips button {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-chips button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.sheet-chips button.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.sheet-hint {
+  margin-top: -6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.sheet-hint.danger {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.sheet-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sheet-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-actions button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.sheet-actions .danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-brand);
+}
+
+.sheet-actions .danger:hover:not(:disabled) {
+  background: var(--danger);
+  filter: brightness(0.92);
+}
+
+.sheet-actions .main {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.sheet-actions .main:hover:not(:disabled) {
+  border-color: var(--brand-strong);
+  background: var(--brand-strong);
+}
+
+/* Phones: the dialog comes up from the bottom */
+@media (max-width: 600px) {
+  .sheet-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .sheet-dialog {
+    width: 100%;
+    padding: 20px 16px;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .sheet-actions button {
+    flex: 1 1 140px;
+  }
+
+  .billing-refund-btn {
+    align-self: stretch;
+  }
+}
+
+/*
+  ---------- 80 mm receipt: the thermal printer depends on it ----------
+  The one-line rules below are as they always were. Logo, centred address, refund lines and the footer
+  are added after them: black on white, no backgrounds, the logo sized in mm for the paper roll.
+*/
 
 .print-receipt{font:11px/1.6 'Courier New',monospace;background:white;padding:18px;color:#222;overflow-wrap:anywhere;border-radius:4px}
 .print-receipt h2{font-size:17px;text-align:center;margin-bottom:10px}
@@ -922,6 +1391,42 @@
 .billing-print-only{display:none}
 
 @media print{@page{size:80mm auto;margin:4mm}body>*{display:none!important}body>.billing-print-only{display:block!important;width:72mm;margin:0 auto}.billing-print-only .print-receipt{padding:0}body{background:white!important}.print-receipt tr{break-inside:avoid}}
+
+/* Restaurant branding on the bill: logo (at most 40 mm wide, centred), address and phone under the name */
+.print-receipt .receipt-logo {
+  display: block;
+  width: auto;
+  max-width: 40mm;
+  max-height: 24mm;
+  margin: 0 auto 6px;
+  object-fit: contain;
+}
+
+.print-receipt .receipt-centre {
+  text-align: center;
+}
+
+.print-receipt .receipt-footer {
+  margin-top: 10px;
+}
+
+/* Money given back, under the payment lines */
+.print-receipt .receipt-refunds {
+  margin-top: 10px;
+  border-top: 1px dashed currentColor;
+}
+
+/* Shift report: label and amount rows, printed on the same 80 mm roll */
+.print-receipt .receipt-rows td {
+  padding: 4px 0;
+}
+
+@media print {
+  /* A thermal head prints black only: a coloured logo goes out as grey tones, never as a dark block */
+  .print-receipt .receipt-logo {
+    filter: grayscale(1);
+  }
+}
 
 /* On screen only: the preview of the receipt is enlarged so it can be read. Paper output is not affected. */
 @media screen {

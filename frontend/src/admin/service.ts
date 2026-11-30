@@ -230,8 +230,14 @@ export type BranchSummary = {
   total: { orders: number; totalSalesCents: number; totalRefundsCents: number; netSalesCents: number; cancelledOrders: number; cancelledValueCents: number; openOrders: number; cashInHandCents: number }
 }
 export const getBranches = (): Promise<{ branches: Branch[] }> => serviceRequest('branches')
-export const createBranch = (name: string): Promise<{ branch: Branch }> => serviceRequest('branches', { name })
-export const updateBranch = (id: string, change: { name?: string; active?: boolean }): Promise<{ branch: Branch }> => serviceRequest('branches/' + encodeURIComponent(id), change)
+/** Tells the top bar that the list of branches changed, so its switcher shows the new one at once. */
+const branchesChanged = <T>(result: T) => {
+  window.dispatchEvent(new Event('restaurant-branches-changed'))
+  return result
+}
+export const createBranch = (name: string): Promise<{ branch: Branch }> => serviceRequest('branches', { name }).then(branchesChanged)
+export const updateBranch = (id: string, change: { name?: string; active?: boolean }): Promise<{ branch: Branch }> =>
+  serviceRequest('branches/' + encodeURIComponent(id), change).then(branchesChanged)
 /** Owner only: every open branch's figures for today, 7 days or 30 days, and the company total. */
 export const getBranchSummary = (period: BranchSummary['period']): Promise<BranchSummary> => serviceRequest('branches/summary?period=' + period)
 /** Owner moves to another restaurant. The page reloads so every screen starts clean in that branch. */

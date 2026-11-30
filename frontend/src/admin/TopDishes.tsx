@@ -4,7 +4,7 @@ import { localDate, money, type Order } from './model'
 import { PERIODS, dishSales, periodStart, rankDishes, type Period } from './top-dishes'
 
 /**
- * Which dishes sell: most ordered or highest sales, for today / 7 days / 30 days / all time,
+ * Which dishes sell: most ordered or highest sales, for today / 7 days / 30 days / 3 months,
  * and the dishes on the menu that did not sell at all in that period.
  */
 export default function TopDishes({

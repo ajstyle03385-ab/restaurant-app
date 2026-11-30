@@ -505,7 +505,12 @@ function AuthenticatedApp() {
       })
     }
     window.addEventListener('restaurant-signed-out', signedOut)
-    return () => window.removeEventListener('restaurant-signed-out', signedOut)
+    // Admin → Branches added, renamed or closed a branch: refresh the switcher.
+    window.addEventListener('restaurant-branches-changed', loadBranches)
+    return () => {
+      window.removeEventListener('restaurant-signed-out', signedOut)
+      window.removeEventListener('restaurant-branches-changed', loadBranches)
+    }
   }, [])
 
   useEffect(() => {

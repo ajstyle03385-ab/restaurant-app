@@ -131,3 +131,21 @@
     min-height: var(--tap);
   }
 }
+
+/* Which restaurant a login works in (only shown when the company has more than one). */
+.staff-branch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  background: var(--surface-3);
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.staff-branch.here {
+  background: var(--brand-soft);
+  color: var(--brand);
+}

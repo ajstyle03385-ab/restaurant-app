@@ -1,7 +1,8 @@
-import { refreshOrders, advanceSharedOrder, subscribeRealtime, syncWorkspaceToServer } from './admin/service'
+import { refreshOrders, advanceSharedOrder, subscribeRealtime, syncWorkspaceToServer, setHistoryDays, refundedCents } from './admin/service'
 import { orderTickets, ticketWord } from './admin/stations'
 import './admin/StationSettings.css'
 import Billing from './Billing'
+import ShiftClose from './ShiftClose'
 import { loadPayments, paymentKey, type Payment } from './admin/payments'
 import {
   restaurantTimeZone,
@@ -41,6 +42,7 @@ import {
   X,
   Clock,
   Users,
+  LockKeyhole,
 } from 'lucide-react'
 import { loadDemoWorkspace } from './admin/demo-data'
 import { formatBookingTime, normalizeTableName } from './admin/bookings'
@@ -61,6 +63,7 @@ export default function Cashier({
   const [adminData, setAdminData] = useState<AdminData>(initialData)
   const [payments, setPayments] = useState<Payment[]>([])
   const [bill, setBill] = useState<Order | null>(null)
+  const [closingShift, setClosingShift] = useState(false)
   const [orders, setOrders] = useState<Order[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -92,6 +95,13 @@ export default function Cashier({
     table: '01',
     notes: '',
   }))
+
+  // The cashier reopens and refunds bills of the last weeks, so this screen asks for 35 days of orders
+  // and payments. It is declared before the loading effect so the first request already asks for them.
+  useEffect(() => {
+    setHistoryDays(35)
+    return () => setHistoryDays(0)
+  }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -521,9 +531,13 @@ export default function Cashier({
 
         <nav>
           {management && <Link to="/manager">Manager Hub</Link>}
+          <button type="button" onClick={() => setClosingShift(true)}>
+            <LockKeyhole size={16} />
+            Close shift
+          </button>
           <Link className="cashier-new" to="/pos">
-            <Plus size={15} />
-            New Order
+            <Plus size={18} />
+            New order
           </Link>
         </nav>
       </header>
@@ -1330,6 +1344,9 @@ export default function Cashier({
                           <span className={isPaid ? 'cashier-paid-pill' : 'cashier-unpaid'}>
                             {isPaid ? `Paid · ${paidRecord?.method}` : 'Unpaid'}
                           </span>
+                          {paidRecord && refundedCents(paidRecord.id) > 0 && (
+                            <span className="cashier-refunded-pill">Refunded −{money(refundedCents(paidRecord.id) / 100)}</span>
+                          )}
                           <div className="cashier-row-actions">
                             <button
                               className="counter-bill-button"
@@ -1375,6 +1392,7 @@ export default function Cashier({
         <Billing
           order={bill}
           cashier={cashierName}
+          canRefund={management}
           onClose={() => setBill(null)}
           onPaid={async () => {
             setOrders(await refreshOrders())
@@ -1382,6 +1400,7 @@ export default function Cashier({
           }}
         />
       )}
+      {closingShift && <ShiftClose restaurant={name} onClose={() => setClosingShift(false)} />}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { refreshOrders, subscribeRealtime, syncWorkspaceToServer } from './admin/service'
+import { refreshOrders, setHistoryDays, subscribeRealtime, syncWorkspaceToServer } from './admin/service'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -33,6 +33,12 @@ export default function Manager() {
   const [payments, setPayments] = useState<Payment[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  // The manager's figures look back three months, not only the live day the order screens load.
+  useEffect(() => {
+    setHistoryDays(92)
+    return () => setHistoryDays(0)
+  }, [])
 
   useEffect(() => {
     let running = false

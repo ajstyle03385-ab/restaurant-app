@@ -1,7 +1,7 @@
-import { serviceRequest, refreshOrders, syncWorkspaceToServer } from './admin/service'
-import { useState } from 'react'
+import { serviceRequest, refreshOrders, syncWorkspaceToServer, isDemoMode, refundList } from './admin/service'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Banknote, CreditCard, Smartphone } from 'lucide-react'
+import { Banknote, CreditCard, Smartphone, Undo2 } from 'lucide-react'
 import {
   buildWhatsAppUrl,
   dataKey,
@@ -11,28 +11,49 @@ import {
   type Order,
 } from './admin/model'
 import { loadDemoWorkspace } from './admin/demo-data'
-import { loadPayments, toCents, type Payment } from './admin/payments'
+import { loadPayments, toCents, type Payment, type Refund } from './admin/payments'
 import { appliesTo, computeTaxLines, taxLabel, type BillTax, type TaxLine } from './admin/taxes'
+import RefundDialog from './RefundDialog'
 import './Billing.css'
 
 const GST_RATES = [5, 13, 16, 17, 18]
 const messageId = () => 'msg-bill-' + Date.now()
 // Only a tax named exactly "GST" goes in the GST section; e.g. "Card GST" stays an other tax.
 const isGst = (name: string) => name.trim().toLowerCase() === 'gst'
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleString('en-US', { timeZone: restaurantTimeZone(), month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** Money given back on one payment, oldest first. Follows the same refresh signal as payments. */
+function useRefunds(paymentId?: string): Refund[] {
+  const [all, setAll] = useState<Refund[]>(refundList)
+  useEffect(() => {
+    const load = () => setAll(refundList())
+    window.addEventListener('restaurant-payments-changed', load)
+    return () => window.removeEventListener('restaurant-payments-changed', load)
+  }, [])
+  if (!paymentId) return []
+  return all.filter(refund => refund.paymentId === paymentId).sort((a, b) => a.created.localeCompare(b.created))
+}
 
 export default function Billing({
   order,
   cashier,
+  canRefund = false,
   onClose,
   onPaid,
 }: {
   order: Order
   cashier: string
+  /** Owner and manager may give money back on a paid bill. The server refuses everyone else. */
+  canRefund?: boolean
   onClose: () => void
   onPaid: () => void
 }) {
   const [method, setMethod] = useState<Payment['method']>('Cash')
   const [received, setReceived] = useState('')
+  const [reference, setReference] = useState('')
+  const [refunding, setRefunding] = useState(false)
+  const [refundNotice, setRefundNotice] = useState('')
   const [discountPercent, setDiscountPercent] = useState(0)
   const [pendingDiscountPct, setPendingDiscountPct] = useState<number | null>(
     order.membershipDiscount && order.membershipDiscount > 0 ? order.membershipDiscount : null
@@ -79,6 +100,12 @@ export default function Billing({
     : computeTaxLines(taxableCents, appliedTaxes)
   const taxCents = payment?.taxCents ?? taxLines.reduce((sum, line) => sum + line.cents, 0)
   const payableCents = payment?.amountCents ?? taxableCents + taxCents
+  // A bill can be given back in parts; what is left of it is what the guest really paid.
+  const refunds = useRefunds(payment?.id)
+  const refundedTotal = refunds.reduce((sum, refund) => sum + refund.amountCents, 0)
+  const netPaidCents = Math.max(0, payableCents - refundedTotal)
+  // Only the demo install, or a bill that was paid in it, is marked as a demo.
+  const demoBill = isDemoMode() || payment?.source === 'demo'
 
   function addCustomTax() {
     if (!customForm) return
@@ -160,6 +187,8 @@ export default function Billing({
         received: method === 'Cash' ? received : (payableCents / 100).toFixed(2),
         discountPercent: discountPercent || undefined,
         taxes: appliedTaxes,
+        // Card slip number or online transfer id, when the cashier typed one.
+        reference: method === 'Cash' ? undefined : reference.trim() || undefined,
       })
       setPayment(saved)
       if (discountPercent > 0) {
@@ -220,10 +249,11 @@ export default function Billing({
       </section>
     ) : (
       <section className="print-receipt">
+        {settings.logo && <img className="receipt-logo" src={settings.logo} alt="" />}
         <h2>{settings.name}</h2>
-        <p>{settings.address}</p>
-        <p>{settings.phone}</p>
-        <h3>{payment ? 'PAID · DEMO' : 'UNPAID BILL'}</h3>
+        {settings.address && <p className="receipt-centre">{settings.address}</p>}
+        {settings.phone && <p className="receipt-centre">{settings.phone}</p>}
+        <h3>{payment ? (demoBill ? 'PAID · DEMO' : 'PAID') : 'UNPAID BILL'}</h3>
         <p>Order #{bill.id.slice(0, 8).toUpperCase()}</p>
         <p>{bill.mode === 'Dine-in' ? 'Table ' + bill.table : 'Takeaway'}</p>
         {bill.customerName && (
@@ -280,7 +310,19 @@ export default function Billing({
             <p>Cashier: {payment.cashier}</p>
           </>
         )}
-        <p>Thank you for dining with us.</p>
+        {payment && refunds.length > 0 && (
+          <div className="receipt-refunds">
+            <h3>REFUNDED</h3>
+            {refunds.map(refund => (
+              <p key={refund.id}>
+                {shortDate(refund.created)}: -{money(refund.amountCents / 100)} ({refund.reason})
+              </p>
+            ))}
+            <p>Refunded: -{money(refundedTotal / 100)}</p>
+            <h3>Net paid: {money(netPaidCents / 100)}</h3>
+          </div>
+        )}
+        <p className="receipt-centre receipt-footer">{settings.receiptFooter?.trim() || 'Thank you for dining with us.'}</p>
       </section>
     )
 
@@ -333,6 +375,18 @@ export default function Billing({
                   <span>{payment ? 'Paid' : 'Total to pay'}</span>
                   <strong>{money(payableCents / 100)}</strong>
                 </div>
+                {payment && refundedTotal > 0 && (
+                  <>
+                    <div className="bill-row refunded">
+                      <span>Refunded</span>
+                      <span>−{money(refundedTotal / 100)}</span>
+                    </div>
+                    <div className="bill-row net">
+                      <span>Net paid</span>
+                      <span>{money(netPaidCents / 100)}</span>
+                    </div>
+                  </>
+                )}
               </div>
 
               {discountMsgSent && (
@@ -347,11 +401,51 @@ export default function Billing({
               )}
 
               {payment ? (
-                <div className="billing-success">
-                  <strong>{payment.method} payment recorded.</strong>
-                  {payment.method === 'Cash' && <p>Return change: {money(payment.changeCents / 100)}</p>}
-                  <p>Receipt #{payment.reference} · Synced to Manager & Admin reports.</p>
-                </div>
+                <>
+                  <div className="billing-success">
+                    <strong>{payment.method} payment recorded.</strong>
+                    {payment.method === 'Cash' && <p>Return change: {money(payment.changeCents / 100)}</p>}
+                    <p>Receipt #{payment.reference} · Synced to Manager & Admin reports.</p>
+                  </div>
+                  {refundNotice && (
+                    <div className="bill-note ok" role="status">
+                      <span>{refundNotice}</span>
+                    </div>
+                  )}
+                  {refunds.length > 0 && (
+                    <section className="bill-refunds" aria-label="Refunds on this bill">
+                      <h3>
+                        Refunds
+                        <span className={'bill-chip ' + (netPaidCents === 0 ? 'danger' : 'warn')}>{netPaidCents === 0 ? 'Fully refunded' : 'Part refunded'}</span>
+                      </h3>
+                      <ul>
+                        {refunds.map(refund => (
+                          <li key={refund.id}>
+                            <div>
+                              <strong>{refund.reason}</strong>
+                              <small>
+                                {shortDate(refund.created)} · {refund.by} ({refund.byRole})
+                              </small>
+                            </div>
+                            <b>−{money(refund.amountCents / 100)}</b>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {canRefund && netPaidCents > 0 && (
+                    <button
+                      type="button"
+                      className="billing-refund-btn"
+                      onClick={() => {
+                        setRefundNotice('')
+                        setRefunding(true)
+                      }}
+                    >
+                      <Undo2 size={17} /> Refund
+                    </button>
+                  )}
+                </>
               ) : (
                 <>
                   <section className="bill-step">
@@ -606,12 +700,29 @@ export default function Billing({
                         </div>
                       </div>
                     ) : (
-                      <div className="billing-simulator">
-                        <p>Demo mode: no real card or bank is charged.</p>
-                        <button disabled={busy} onClick={() => setError('Demo declined. No payment saved. Try approval or another method.')}>
-                          Simulate decline
-                        </button>
-                      </div>
+                      <>
+                        <label className="billing-reference">
+                          <span>
+                            Slip / transaction number <em>(optional)</em>
+                          </span>
+                          <input
+                            maxLength={60}
+                            autoComplete="off"
+                            value={reference}
+                            placeholder={method === 'Card' ? 'Number printed on the card slip' : 'Transfer or transaction id'}
+                            onChange={e => setReference(e.target.value)}
+                            disabled={busy}
+                          />
+                        </label>
+                        {isDemoMode() && (
+                          <div className="billing-simulator">
+                            <p>Demo mode: no real card or bank is charged.</p>
+                            <button disabled={busy} onClick={() => setError('Demo declined. No payment saved. Try approval or another method.')}>
+                              Simulate decline
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                     {error && (
                       <p role="alert" className="billing-error">
@@ -672,6 +783,18 @@ export default function Billing({
         </section>
       </div>
       <div className="billing-print-only">{receipt}</div>
+      {refunding && payment && (
+        <RefundDialog
+          payment={payment}
+          refundedCents={refundedTotal}
+          place={(bill.mode === 'Dine-in' ? 'Table ' + bill.table : 'Takeaway') + ' · #' + bill.id.slice(0, 6).toUpperCase()}
+          onClose={() => setRefunding(false)}
+          onRefunded={amountCents => {
+            setRefunding(false)
+            setRefundNotice(`Refund of ${money(amountCents / 100)} recorded.`)
+          }}
+        />
+      )}
     </>,
     document.body
   )

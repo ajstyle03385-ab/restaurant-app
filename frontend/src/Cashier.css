@@ -32,10 +32,12 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* The name gives way first, so tabs and buttons stay on one line on a wide screen */
 .cashier-header > div:first-child {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 1 1 220px;
   min-width: 0;
   color: var(--text);
 }
@@ -60,9 +62,12 @@
 
 .cashier-header small {
   margin-top: 2px;
+  overflow: hidden;
   font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Segmented control: Billing / Bookings / Members */
@@ -117,9 +122,11 @@
   gap: 8px;
 }
 
-.cashier-header nav a {
+.cashier-header nav a,
+.cashier-header nav button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   min-height: var(--tap);
   padding: 0 14px;
@@ -133,19 +140,144 @@
   white-space: nowrap;
 }
 
-.cashier-header nav a:hover {
+.cashier-header nav a:hover,
+.cashier-header nav button:hover {
   background: var(--surface-2);
 }
 
+/* New order is what the cashier does most: the one filled, larger button of the toolbar */
 .cashier-header nav .cashier-new {
+  min-height: 48px;
+  padding: 0 22px;
   border-color: var(--brand);
   background: var(--brand);
   color: var(--on-brand);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
 }
 
 .cashier-header nav .cashier-new:hover {
   border-color: var(--brand-strong);
   background: var(--brand-strong);
+}
+
+/* ---------- Close shift dialog (frame and fields: the .sheet-* rules in Billing.css) ---------- */
+
+/* Wider than a refund: the shift's figures sit in two columns so the whole dialog fits a tablet screen */
+.sheet-dialog.shift-dialog {
+  width: min(640px, 100%);
+}
+
+@media (min-width: 601px) {
+  .shift-dialog .sheet-figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+
+  .shift-dialog .sheet-figures > div:nth-child(2) {
+    border-top: 0;
+  }
+}
+
+.shift-expected {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--info-soft);
+}
+
+.shift-expected span {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--info);
+}
+
+.shift-expected strong {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.shift-diff {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+  margin-top: -4px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.shift-diff small {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-3);
+  text-align: right;
+}
+
+.shift-diff .bill-chip {
+  padding: 5px 12px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.shift-dialog .shift-after {
+  margin-top: 0;
+}
+
+.shift-note {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Result after closing: matches (green), short (red) or over (amber) */
+.shift-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.shift-result.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.shift-result.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.shift-result svg {
+  flex-shrink: 0;
+}
+
+.shift-result strong {
+  display: block;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shift-result small {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Page ---------- */
@@ -732,6 +864,20 @@
 .cashier-paid-pill {
   background: var(--ok-soft);
   color: var(--ok);
+}
+
+/* Money given back on a paid bill */
+.cashier-refunded-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cashier-shell .station-progress {
@@ -1720,8 +1866,20 @@
     font-size: var(--fs-md);
   }
 
+  /* New order across the full width, the quieter buttons side by side under it */
   .cashier-header nav {
-    margin-left: auto;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .cashier-header nav a,
+  .cashier-header nav button {
+    flex: 1 1 0;
+  }
+
+  .cashier-header nav .cashier-new {
+    order: -1;
+    flex: 1 1 100%;
   }
 
   .cashier-top-bar h1 {

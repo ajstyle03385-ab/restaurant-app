@@ -141,6 +141,13 @@ button.pc-method.active:hover {
   color: var(--brand);
 }
 
+/* Money given back in the period: its own line under the figure, which is already net of it */
+.pc-method small.pc-refund-line {
+  color: var(--danger);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- Tax collected ---------- */
 
 .pc-taxes {
@@ -236,6 +243,224 @@ button.pc-method.active:hover {
   color: var(--ok);
 }
 
+.pc-drawer-numbers strong.minus {
+  color: var(--danger);
+}
+
+/* Every cash movement, in and out: what and who on the left, the amount on the right */
+.pc-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.pc-subtitle span {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.payments-cash .pc-none {
+  padding: 12px 0 4px;
+}
+
+.pc-moves,
+.pc-shift-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pc-moves li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.pc-moves li:first-child {
+  border-top: 0;
+}
+
+.pc-move-main {
+  min-width: 0;
+}
+
+.pc-move-main strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pc-move-main p {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.pc-move-main small {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pc-moves li b {
+  flex-shrink: 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.payments-cash .minus {
+  color: var(--danger);
+}
+
+.pc-more {
+  width: 100%;
+  min-height: var(--tap);
+  margin-top: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.pc-more:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- Shifts ---------- */
+
+.pc-shift-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.pc-shift-list li:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.pc-shift-list li:last-child {
+  padding-bottom: 0;
+}
+
+.pc-shift-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+
+.pc-shift-head > div {
+  min-width: 0;
+}
+
+.pc-shift-head strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.pc-shift-head small {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* Matches / short / over */
+.pc-diff {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pc-diff.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pc-diff.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.pc-shift-figures {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.pc-shift-figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.pc-shift-figures dt {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.pc-shift-figures dd {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.pc-shift-note {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .pc-shift-figures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .pc-shift-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Add / remove cash: a soft panel inside the drawer card */
 .pc-form {
   display: flex;
@@ -279,7 +504,7 @@ button.pc-method.active:hover {
 }
 
 .pc-chip {
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 0 16px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
@@ -347,6 +572,21 @@ button.pc-method.active:hover {
 .pc-badge.online {
   background: var(--warn-soft);
   color: var(--warn);
+}
+
+/* A bill with money given back: chip next to the method, the amount under the bill total */
+.pc-badge.refunded {
+  margin-left: 6px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pc-refunded-amount {
+  display: block;
+  margin-top: 2px;
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  font-weight: 600;
 }
 
 /* ---------- Shared Store.css classes, as they should look on this screen ---------- */
@@ -469,8 +709,8 @@ button.pc-method.active:hover {
 .payments-cash .icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--tap);
+  height: var(--tap);
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);

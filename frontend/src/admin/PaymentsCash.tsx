@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Banknote, Check, CreditCard, Download, Minus, Plus, Search, Smartphone, X } from 'lucide-react'
-import { serviceRequest, subscribeRealtime } from './service'
+import { getCashBook, getShift, moveCash, refundList, subscribeRealtime, type CashMovement, type MethodTotals, type Shift, type ShiftTotals } from './service'
 import { usePayments } from './usePayments'
 import { localDate, money } from './model'
-import type { Payment } from './payments'
+import type { Payment, Refund } from './payments'
 import { downloadCsv } from '../store/api'
 import '../Store.css'
 import './PaymentsCash.css'
 
-type CashMovement = { id: string; type: 'remove' | 'add'; amountCents: number; reason: string; note: string; by: string; byRole: string; at: string }
+type CashBook = { movements: CashMovement[]; cashInHandCents: number }
 type Method = Payment['method']
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'all' | 'custom'
 
 const CUSTOM_REASON = 'Custom reason…'
 
 const ADD_REASONS = ['Opening cash (float)', 'Change added to drawer', 'Correction', CUSTOM_REASON]
+const REMOVE_REASONS = ['Bank deposit', 'Paid a supplier', 'Staff advance or salary', 'Small expense', 'Taken by the owner', CUSTOM_REASON]
 const QUICK_AMOUNTS = [500, 1000, 5000, 10000]
 const METHODS: { id: Method; label: string; icon: typeof Banknote }[] = [
   { id: 'Cash', label: 'Cash', icon: Banknote },
@@ -23,6 +24,10 @@ const METHODS: { id: Method; label: string; icon: typeof Banknote }[] = [
 ]
 const rs = (cents: number) => money(cents / 100)
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const sumMethods = (totals: MethodTotals) => totals.Cash + totals.Card + totals.Online
+/** How the counted cash compared with what the drawer should have held. */
+const differenceChip = (cents: number) =>
+  cents === 0 ? { tone: 'ok', text: 'Matches' } : cents < 0 ? { tone: 'danger', text: 'Short by ' + rs(-cents) } : { tone: 'warn', text: 'Over by ' + rs(cents) }
 
 function dayOffset(days: number) {
   const d = new Date()
@@ -36,32 +41,47 @@ function range(period: Period, from: string, to: string): [string, string] {
   if (period === 'yesterday') return [dayOffset(-1), dayOffset(-1)]
   if (period === 'week') return [dayOffset(-6), today]
   if (period === 'month') return [today.slice(0, 8) + '01', today]
+  // "Last 3 months": everything this screen receives from the server.
   if (period === 'all') return ['0000-00-00', '9999-99-99']
   return [from || today, to || today]
 }
 
+/** Refunds as of the last refresh; follows the same refresh signal as payments. */
+function useRefunds(): Refund[] {
+  const [list, setList] = useState<Refund[]>(refundList)
+  useEffect(() => {
+    const load = () => setList(refundList())
+    window.addEventListener('restaurant-payments-changed', load)
+    return () => window.removeEventListener('restaurant-payments-changed', load)
+  }, [])
+  return list
+}
+
 /**
- * Admin → Payments & Cash: how much came in by Cash, Card and Online, every payment in one list,
- * and the cash drawer, where the owner/manager can remove cash (card and online can not be touched).
+ * Admin → Payments & Cash: how much came in by Cash, Card and Online (less refunds), every payment in one
+ * list, the cash drawer with every movement in and out, and the closed shifts. For the owner and managers.
  */
 export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean }) {
   const { payments, paymentError } = usePayments()
+  const refunds = useRefunds()
   const [period, setPeriod] = useState<Period>('today')
   const [from, setFrom] = useState(() => dayOffset(0))
   const [to, setTo] = useState(() => dayOffset(0))
   const [method, setMethod] = useState<Method | 'All'>('All')
   const [query, setQuery] = useState('')
-  const [cash, setCash] = useState<{ movements: CashMovement[]; cashInHandCents: number } | null>(null)
+  const [cash, setCash] = useState<CashBook | null>(null)
   const [cashError, setCashError] = useState('')
+  const [shiftData, setShiftData] = useState<{ current: ShiftTotals; shifts: Shift[] } | null>(null)
+  const [shiftError, setShiftError] = useState('')
   const [form, setForm] = useState<'remove' | 'add' | null>(null)
+  const [allMovements, setAllMovements] = useState(false)
+  const [allShifts, setAllShifts] = useState(false)
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
-    // The cash drawer and its removals are private to the owner.
-    if (!isOwner) return
     let alive = true
-    serviceRequest('cash')
+    getCashBook()
       .then(data => {
         if (alive) {
           setCash(data)
@@ -71,15 +91,25 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
       .catch(problem => {
         if (alive) setCashError(problem instanceof Error ? problem.message : 'Could not load the cash drawer.')
       })
+    getShift()
+      .then(data => {
+        if (alive) {
+          setShiftData(data)
+          setShiftError('')
+        }
+      })
+      .catch(problem => {
+        if (alive) setShiftError(problem instanceof Error ? problem.message : 'Could not load the shifts.')
+      })
     return () => {
       alive = false
     }
-  }, [version, payments.length, isOwner])
+  }, [version, payments.length, refunds.length])
 
   useEffect(
     () =>
       subscribeRealtime(event => {
-        if (event.type === 'cash:updated' || event.type === 'order:paid') setVersion(v => v + 1)
+        if (event.type === 'cash:updated' || event.type === 'order:paid' || event.type === 'order:refunded') setVersion(v => v + 1)
       }),
     []
   )
@@ -91,6 +121,10 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
   }, [notice])
 
   const [start, end] = range(period, from, to)
+  const inRange = (iso: string) => {
+    const day = localDate(iso)
+    return day >= start && day <= end
+  }
   const inPeriod = useMemo(
     () =>
       payments
@@ -101,13 +135,22 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
         .sort((a, b) => b.created.localeCompare(a.created)),
     [payments, start, end]
   )
+  // A refund counts in the period it was given back in: that is when the money left.
+  const refundsInPeriod = refunds.filter(refund => inRange(refund.created))
   const totals = Object.fromEntries(
     METHODS.map(m => {
       const list = inPeriod.filter(p => p.method === m.id)
-      return [m.id, { count: list.length, cents: list.reduce((sum, p) => sum + p.amountCents, 0) }]
+      const salesCents = list.reduce((sum, p) => sum + p.amountCents, 0)
+      const refundCents = refundsInPeriod.filter(refund => refund.method === m.id).reduce((sum, refund) => sum + refund.amountCents, 0)
+      return [m.id, { count: list.length, salesCents, refundCents, cents: salesCents - refundCents }]
     })
-  ) as Record<Method, { count: number; cents: number }>
-  const totalCents = inPeriod.reduce((sum, p) => sum + p.amountCents, 0)
+  ) as Record<Method, { count: number; salesCents: number; refundCents: number; cents: number }>
+  const salesCents = inPeriod.reduce((sum, p) => sum + p.amountCents, 0)
+  const refundCents = refundsInPeriod.reduce((sum, refund) => sum + refund.amountCents, 0)
+  const totalCents = salesCents - refundCents
+  // Given back on each payment so far (whenever it was refunded), for the list and the CSV.
+  const refundedByPayment = new Map<string, number>()
+  for (const refund of refunds) refundedByPayment.set(refund.paymentId, (refundedByPayment.get(refund.paymentId) || 0) + refund.amountCents)
   // Tax collected in the period, per tax name (GST, service charge…), for tax returns.
   const taxByName = new Map<string, number>()
   for (const p of inPeriod) {
@@ -122,19 +165,21 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
     return text.includes(query.trim().toLowerCase())
   })
 
-  // Only cash the owner ADDED is listed; removals are not saved or shown anywhere.
-  const movements = (cash?.movements || []).filter(m => {
-    const day = localDate(m.at)
-    return m.type === 'add' && day >= start && day <= end
-  })
-  const added = movements.reduce((sum, m) => sum + m.amountCents, 0)
+  // Every cash movement of the period, in and out, newest first.
+  const movements = (cash?.movements || []).filter(m => inRange(m.at)).sort((a, b) => b.at.localeCompare(a.at))
+  const added = movements.filter(m => m.type === 'add').reduce((sum, m) => sum + m.amountCents, 0)
+  const removed = movements.filter(m => m.type === 'remove').reduce((sum, m) => sum + m.amountCents, 0)
+  const shownMovements = allMovements ? movements : movements.slice(0, 8)
+  const shifts = [...(shiftData?.shifts || [])].sort((a, b) => b.closedAt.localeCompare(a.closedAt))
+  const shownShifts = allShifts ? shifts : shifts.slice(0, 5)
+  const running = shiftData?.current
 
   return (
     <section className="store-shell embedded payments-cash">
       <div className="module-header-bar">
         <div className="module-caption">
           <h1>Payments & Cash</h1>
-          <p>How much came in by cash, card and online{isOwner ? ' — and the cash drawer' : ''}.</p>
+          <p>How much came in by cash, card and online, the cash drawer and the shifts.</p>
         </div>
         <div className="pc-periods store-segment">
           {(
@@ -143,7 +188,7 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
               ['yesterday', 'Yesterday'],
               ['week', 'Last 7 days'],
               ['month', 'This month'],
-              ['all', 'All time'],
+              ['all', 'Last 3 months'],
               ['custom', 'Pick dates'],
             ] as const
           ).map(([id, label]) => (
@@ -176,23 +221,35 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
       <div className="pc-methods">
         {METHODS.map(m => {
           const Icon = m.icon
+          const total = totals[m.id]
           return (
             <button key={m.id} className={'pc-method ' + m.id.toLowerCase() + (method === m.id ? ' active' : '')} onClick={() => setMethod(method === m.id ? 'All' : m.id)}>
               <span className="pc-method-head">
                 <Icon size={18} /> {m.label}
               </span>
-              <strong>{rs(totals[m.id].cents)}</strong>
+              <strong>{rs(total.cents)}</strong>
               <small>
-                {totals[m.id].count} payment{totals[m.id].count === 1 ? '' : 's'}
-                {totalCents ? ` · ${Math.round((totals[m.id].cents / totalCents) * 100)}%` : ''}
+                {total.count} payment{total.count === 1 ? '' : 's'}
+                {totalCents > 0 ? ` · ${Math.round((Math.max(0, total.cents) / totalCents) * 100)}%` : ''}
               </small>
+              {total.refundCents > 0 && (
+                <small className="pc-refund-line">
+                  Refunds −{rs(total.refundCents)} · sales {rs(total.salesCents)}
+                </small>
+              )}
             </button>
           )
         })}
         <div className="pc-method total">
-          <span className="pc-method-head">Total received</span>
+          <span className="pc-method-head">{refundCents > 0 ? 'Total received, after refunds' : 'Total received'}</span>
           <strong>{rs(totalCents)}</strong>
-          <small>{inPeriod.length} payments</small>
+          <small>
+            {inPeriod.length} payment{inPeriod.length === 1 ? '' : 's'} · sales {rs(salesCents)}
+          </small>
+          <small className={refundCents > 0 ? 'pc-refund-line' : ''}>
+            Refunds {refundCents > 0 ? '−' + rs(refundCents) : rs(0)}
+            {refundsInPeriod.length > 0 ? ` (${refundsInPeriod.length})` : ''}
+          </small>
         </div>
       </div>
 
@@ -214,16 +271,17 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
         )}
       </div>
 
-      {isOwner && (
       <div className="store-card pc-drawer">
         <div className="store-card-head">
           <div>
             <h2>Cash drawer</h2>
-            <small className="store-muted">Only you (the owner) can see this. Removed cash is not saved or shown anywhere — only the drawer amount goes down. Card and online money is not part of the drawer.</small>
+            <small className="store-muted">
+              Every time cash is put in or taken out it is recorded here: who, when and why{isOwner ? '' : ' (the owner sees this record too)'}. Card and online money is not part of the drawer.
+            </small>
           </div>
           <div className="pc-drawer-actions">
-            <button className="store-btn ghost small" onClick={() => setForm(form === 'add' ? null : 'add')}>
-              <Plus size={13} /> Add cash
+            <button className="store-btn ghost" onClick={() => setForm(form === 'add' ? null : 'add')} disabled={!cash}>
+              <Plus size={14} /> Add cash
             </button>
             <button className="store-btn" onClick={() => setForm(form === 'remove' ? null : 'remove')} disabled={!cash || cash.cashInHandCents <= 0}>
               <Minus size={14} /> Remove cash
@@ -240,16 +298,25 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
             </div>
             <div>
               <span>Cash sales in this period</span>
-              <strong>{rs(totals.Cash.cents)}</strong>
+              <strong>{rs(totals.Cash.salesCents)}</strong>
+            </div>
+            <div>
+              <span>Cash refunds in this period</span>
+              <strong className={totals.Cash.refundCents ? 'minus' : ''}>{totals.Cash.refundCents ? '−' + rs(totals.Cash.refundCents) : rs(0)}</strong>
             </div>
             <div>
               <span>Added in this period</span>
-              <strong className="plus">{added ? '+' + rs(added) : rs(0)}</strong>
+              <strong className={added ? 'plus' : ''}>{added ? '+' + rs(added) : rs(0)}</strong>
+            </div>
+            <div>
+              <span>Removed in this period</span>
+              <strong className={removed ? 'minus' : ''}>{removed ? '−' + rs(removed) : rs(0)}</strong>
             </div>
           </div>
         )}
         {form && cash && (
           <CashForm
+            key={form}
             type={form}
             inHandCents={cash.cashInHandCents}
             onCancel={() => setForm(null)}
@@ -257,38 +324,118 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
               setCash(next)
               setForm(null)
               setNotice(message)
+              setVersion(v => v + 1)
             }}
           />
         )}
-        {movements.length > 0 && (
-          <div className="store-table-wrap">
-            <table className="store-table compact">
-              <thead>
-                <tr>
-                  <th>Cash added</th>
-                  <th className="num">Amount</th>
-                  <th>Reason</th>
-                  <th>By</th>
-                </tr>
-              </thead>
-              <tbody>
-                {movements.map(m => (
-                  <tr key={m.id}>
-                    <td>{when(m.at)}</td>
-                    <td className="num plus">+{rs(m.amountCents)}</td>
-                    <td>
-                      {m.reason}
-                      {m.note && <small> · {m.note}</small>}
-                    </td>
-                    <td>{m.by}</td>
-                  </tr>
+        {cash && !cashError && (
+          <>
+            <h3 className="pc-subtitle">
+              Cash put in and taken out <span>{movements.length}</span>
+            </h3>
+            {movements.length === 0 ? (
+              <p className="store-muted pc-none">No cash was added or removed in this period.</p>
+            ) : (
+              <ul className="pc-moves">
+                {shownMovements.map(m => (
+                  <li key={m.id}>
+                    <div className="pc-move-main">
+                      <strong>{m.reason || (m.type === 'add' ? 'Cash added' : 'Cash removed')}</strong>
+                      {m.note && <p>{m.note}</p>}
+                      <small>
+                        {when(m.at)} · {m.by} ({m.byRole})
+                      </small>
+                    </div>
+                    <b className={m.type === 'add' ? 'plus' : 'minus'}>
+                      {m.type === 'add' ? '+' : '−'}
+                      {rs(m.amountCents)}
+                    </b>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </ul>
+            )}
+            {movements.length > 8 && (
+              <button type="button" className="pc-more" onClick={() => setAllMovements(!allMovements)}>
+                {allMovements ? 'Show latest 8 only' : `Show all ${movements.length}`}
+              </button>
+            )}
+          </>
         )}
       </div>
-      )}
+
+      <div className="store-card pc-shifts">
+        <div className="store-card-head">
+          <div>
+            <h2>Shifts</h2>
+            <small className="store-muted">
+              {running
+                ? `Running shift: opened ${when(running.openedAt)} · ${running.orders} bill${running.orders === 1 ? '' : 's'} · the drawer should hold ${rs(running.expectedCashCents)}. Shifts are closed on the cashier screen.`
+                : 'Each closed shift with its sales, the cash counted and the difference.'}
+            </small>
+          </div>
+        </div>
+        {shiftError ? (
+          <p className="store-error">{shiftError}</p>
+        ) : shifts.length === 0 ? (
+          <p className="store-muted pc-none">{shiftData ? 'No shift has been closed yet.' : 'Loading the shifts…'}</p>
+        ) : (
+          <ul className="pc-shift-list">
+            {shownShifts.map(shift => {
+              const chip = differenceChip(shift.differenceCents)
+              const shiftRefunds = sumMethods(shift.refundsCents)
+              return (
+                <li key={shift.id}>
+                  <div className="pc-shift-head">
+                    <div>
+                      <strong>Closed {when(shift.closedAt)}</strong>
+                      <small>
+                        By {shift.closedBy} ({shift.closedByRole}) · opened {when(shift.openedAt)}
+                      </small>
+                    </div>
+                    <span className={'pc-diff ' + chip.tone}>{chip.text}</span>
+                  </div>
+                  <dl className="pc-shift-figures">
+                    <div>
+                      <dt>Bills</dt>
+                      <dd>{shift.orders}</dd>
+                    </div>
+                    <div>
+                      <dt>Cash</dt>
+                      <dd>{rs(shift.salesCents.Cash)}</dd>
+                    </div>
+                    <div>
+                      <dt>Card</dt>
+                      <dd>{rs(shift.salesCents.Card)}</dd>
+                    </div>
+                    <div>
+                      <dt>Online</dt>
+                      <dd>{rs(shift.salesCents.Online)}</dd>
+                    </div>
+                    <div>
+                      <dt>Refunds</dt>
+                      <dd className={shiftRefunds ? 'minus' : ''}>{shiftRefunds ? '−' + rs(shiftRefunds) : rs(0)}</dd>
+                    </div>
+                    <div>
+                      <dt>Expected cash</dt>
+                      <dd>{rs(shift.expectedCashCents)}</dd>
+                    </div>
+                    <div>
+                      <dt>Counted cash</dt>
+                      <dd>{rs(shift.countedCashCents)}</dd>
+                    </div>
+                  </dl>
+                  {shift.note && <p className="pc-shift-note">Note: {shift.note}</p>}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {shifts.length > 5 && (
+          <button type="button" className="pc-more" onClick={() => setAllShifts(!allShifts)}>
+            {allShifts ? 'Show latest 5 only' : `Show all ${shifts.length}`}
+          </button>
+        )}
+      </div>
 
       <div className="store-card">
         <div className="store-toolbar">
@@ -309,14 +456,15 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
             className="store-btn ghost"
             disabled={!rows.length}
             onClick={() =>
-              downloadCsv(`payments-${start === '0000-00-00' ? 'all' : start}-to-${end === '9999-99-99' ? 'now' : end}.csv`, [
-                ['Date', 'Bill', 'Table / takeaway', 'Method', 'Amount', 'Discount', 'Tax', 'Tax details', 'Cash received', 'Change', 'Reference', 'Cashier'],
+              downloadCsv(`payments-${period === 'all' ? 'last-3-months' : start + '-to-' + end}.csv`, [
+                ['Date', 'Bill', 'Table / takeaway', 'Method', 'Amount', 'Refunded', 'Discount', 'Tax', 'Tax details', 'Cash received', 'Change', 'Reference', 'Cashier'],
                 ...rows.map(p => [
                   p.created,
                   p.orderId.slice(0, 6).toUpperCase(),
                   p.order.mode === 'Dine-in' ? 'Table ' + p.order.table : 'Takeaway',
                   p.method,
                   p.amountCents / 100,
+                  (refundedByPayment.get(p.id) || 0) / 100,
                   (p.discountCents || 0) / 100,
                   (p.taxCents || 0) / 100,
                   (p.taxLines || []).map(line => `${line.name} ${line.cents / 100}`).join('; '),
@@ -347,21 +495,26 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
                 </tr>
               </thead>
               <tbody>
-                {rows.map(p => (
-                  <tr key={p.id}>
-                    <td>{when(p.created)}</td>
-                    <td>#{p.orderId.slice(0, 6).toUpperCase()}</td>
-                    <td>{p.order.mode === 'Dine-in' ? 'Table ' + p.order.table : 'Takeaway'}</td>
-                    <td>
-                      <span className={'pc-badge ' + p.method.toLowerCase()}>{p.method}</span>
-                    </td>
-                    <td className="num">
-                      <strong>{rs(p.amountCents)}</strong>
-                      {p.discountCents ? <small> · disc. {rs(p.discountCents)}</small> : null}
-                    </td>
-                    <td>{p.cashier}</td>
-                  </tr>
-                ))}
+                {rows.map(p => {
+                  const refunded = refundedByPayment.get(p.id) || 0
+                  return (
+                    <tr key={p.id}>
+                      <td>{when(p.created)}</td>
+                      <td>#{p.orderId.slice(0, 6).toUpperCase()}</td>
+                      <td>{p.order.mode === 'Dine-in' ? 'Table ' + p.order.table : 'Takeaway'}</td>
+                      <td>
+                        <span className={'pc-badge ' + p.method.toLowerCase()}>{p.method}</span>
+                        {refunded > 0 && <span className="pc-badge refunded">{refunded >= p.amountCents ? 'Refunded' : 'Part refunded'}</span>}
+                      </td>
+                      <td className="num">
+                        <strong>{rs(p.amountCents)}</strong>
+                        {p.discountCents ? <small> · disc. {rs(p.discountCents)}</small> : null}
+                        {refunded > 0 && <span className="pc-refunded-amount">−{rs(refunded)} refunded</span>}
+                      </td>
+                      <td>{p.cashier}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -380,9 +533,10 @@ function CashForm({
   type: 'remove' | 'add'
   inHandCents: number
   onCancel: () => void
-  onSaved: (next: { movements: CashMovement[]; cashInHandCents: number }, message: string) => void
+  onSaved: (next: CashBook, message: string) => void
 }) {
-  const reasons = ADD_REASONS
+  const reasons = type === 'remove' ? REMOVE_REASONS : ADD_REASONS
+  // One id for this form: a request sent twice on a weak network moves the cash once.
   const [id] = useState(() => crypto.randomUUID())
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState(reasons[0])
@@ -398,17 +552,17 @@ function CashForm({
   const pick = (cents: number) => setAmount(String(cents / 100))
 
   async function save() {
+    if (busy) return
     if (!(cents > 0)) return setError('Enter the amount.')
     if (!/^\d+(\.\d{1,2})?$/.test(amount.trim())) return setError('Use numbers only, with up to 2 decimals.')
     if (tooMuch) return setError(`Only ${rs(inHandCents)} is in the drawer.`)
-    if (type === 'add' && isCustomReason && !customReason.trim()) return setError('Write the reason.')
+    const why = isCustomReason ? customReason.trim() : reason
+    if (why.length < 2) return setError(type === 'remove' ? 'Write why the cash is taken out.' : 'Write why the cash is put in.')
     setBusy(true)
     setError('')
     try {
-      // Removals send only the amount: nothing else about them is stored.
-      const body = type === 'remove' ? { id, type, amount: amount.trim() } : { id, type, amount: amount.trim(), reason: isCustomReason ? customReason.trim() : reason, note: note.trim() }
-      const result = await serviceRequest('cash', body)
-      onSaved(result, `${rs(cents)} ${type === 'remove' ? 'removed from' : 'added to'} the cash drawer.`)
+      const result = await moveCash(type, amount.trim(), why, note.trim(), id)
+      onSaved({ movements: result.movements, cashInHandCents: result.cashInHandCents }, `${rs(cents)} ${type === 'remove' ? 'removed from' : 'added to'} the cash drawer.`)
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not save.')
     } finally {
@@ -450,30 +604,29 @@ function CashForm({
           <span>Custom amount{type === 'remove' ? ` (in drawer: ${rs(inHandCents)})` : ''}</span>
           <input autoFocus type="number" min="0.01" step="0.01" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} className={tooMuch ? 'invalid' : ''} placeholder="Type any amount, e.g. 3750" />
         </label>
-        {type === 'add' && (
-          <>
-            <label className="store-field">
-              <span>Reason</span>
-              <select value={reason} onChange={e => setReason(e.target.value)}>
-                {reasons.map(name => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </label>
-            {isCustomReason && (
-              <label className="store-field">
-                <span>Your reason</span>
-                <input autoFocus maxLength={80} value={customReason} onChange={e => setCustomReason(e.target.value)} placeholder="e.g. Change from bank" />
-              </label>
-            )}
-            <label className="store-field">
-              <span>Note (optional)</span>
-              <input maxLength={200} value={note} onChange={e => setNote(e.target.value)} />
-            </label>
-          </>
+        <label className="store-field">
+          <span>Reason</span>
+          <select value={reason} onChange={e => setReason(e.target.value)}>
+            {reasons.map(name => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+        {isCustomReason && (
+          <label className="store-field">
+            <span>Your reason</span>
+            <input autoFocus maxLength={80} value={customReason} onChange={e => setCustomReason(e.target.value)} placeholder={type === 'remove' ? 'e.g. Gas cylinder' : 'e.g. Change from bank'} />
+          </label>
         )}
+        <label className="store-field">
+          <span>Note (optional)</span>
+          <input maxLength={200} value={note} onChange={e => setNote(e.target.value)} placeholder={type === 'remove' ? 'e.g. Slip no. or who took it' : ''} />
+        </label>
       </div>
-      {type === 'remove' && cents > 0 && !tooMuch && <p className="store-muted">Cash left in drawer after this: {rs(inHandCents - cents)}</p>}
+      <p className="store-muted">
+        {type === 'remove' && cents > 0 && !tooMuch ? `Cash left in drawer after this: ${rs(inHandCents - cents)}. ` : ''}
+        This is saved in the cash record with your name and the time.
+      </p>
       {error && <p className="store-error">{error}</p>}
       <div className="store-form-actions">
         <span className="spacer" />

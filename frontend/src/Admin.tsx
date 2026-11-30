@@ -1,8 +1,8 @@
-import { refreshOrders, advanceSharedOrder, syncWorkspaceToServer, subscribeRealtime } from './admin/service'
+import { refreshOrders, advanceSharedOrder, setHistoryDays, syncWorkspaceToServer, subscribeRealtime } from './admin/service'
 import { usePayments } from './admin/usePayments'
 import { loadPayments } from './admin/payments'
 import { restaurantTimeZone, TIME_ZONES } from './admin/model'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   Download,
@@ -26,6 +26,7 @@ import {
   Banknote,
   UserCheck,
   KeyRound,
+  Building2,
 } from 'lucide-react'
 import Records from './admin/Records'
 import Billing from './Billing'
@@ -38,6 +39,8 @@ import PaymentsCash from './admin/PaymentsCash'
 import TaxSettings from './admin/TaxSettings'
 import KitchenScreens from './admin/KitchenScreens'
 import StaffLogins from './admin/StaffLogins'
+import Branches from './admin/Branches'
+import LogoPicker from './admin/LogoPicker'
 import HR from './hr/HR'
 import { storeApi } from './store/api'
 import TableBookingBadge from './admin/TableBookingBadge'
@@ -58,7 +61,7 @@ import {
 import './Admin.css'
 
 // Sections only the owner may open. Managers get every other admin module.
-const OWNER_ONLY_SECTIONS = new Set(['settings', 'logins'])
+const OWNER_ONLY_SECTIONS = new Set(['settings', 'logins', 'branches'])
 
 export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }) {
   const isOwner = role === 'owner'
@@ -77,7 +80,24 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
   const [filter, setFilter] = useState('All')
   const [day, setDay] = useState('')
   const [settings, setSettings] = useState(initialData().settings)
+  // The identity form is a draft: the refresh every few seconds must not undo what is being typed or picked.
+  const settingsDirty = useRef(false)
+  const editSettings = (change: Partial<typeof settings>) => {
+    settingsDirty.current = true
+    setSettings(current => ({ ...current, ...change }))
+  }
+  // Leaving Settings without saving drops the draft, so the form shows what is really saved next time.
+  useEffect(() => {
+    if (section !== 'settings') settingsDirty.current = false
+  }, [section])
   const [storeSummary, setStoreSummary] = useState({ pending: 0, lowStock: 0 })
+
+  // Overview, reports, top dishes and cancelled orders look back three months, not only the live day.
+  // Declared before the loading effect so the first request already asks for it.
+  useEffect(() => {
+    setHistoryDays(92)
+    return () => setHistoryDays(0)
+  }, [])
 
   useEffect(() => {
     const loadSummary = () =>
@@ -99,13 +119,13 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
       try {
         const { data: next, orders: localOrders } = loadDemoWorkspace()
         setData(next)
-        setSettings(next.settings)
+        if (!settingsDirty.current) setSettings(next.settings)
         setLoaded(true)
         try {
           const remoteOrders = await refreshOrders()
           const latestWorkspace = loadDemoWorkspace()
           setData(latestWorkspace.data)
-          setSettings(latestWorkspace.data.settings)
+          if (!settingsDirty.current) setSettings(latestWorkspace.data.settings)
           setOrders(remoteOrders)
           setError('')
         } catch {
@@ -136,6 +156,8 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
       const validated = dataSchema.parse(next)
       localStorage.setItem(dataKey, JSON.stringify(validated))
       setData(validated)
+      // The top bar shows the restaurant's name and logo: it follows what was just saved at once.
+      window.dispatchEvent(new Event('restaurant-workspace-changed'))
       void syncWorkspaceToServer(validated)
       setNotice('Saved & synced across all connected stations.')
       return true
@@ -161,6 +183,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
       const parsed = JSON.parse(text)
       const restoredData = dataSchema.parse(parsed.data || parsed)
       save(restoredData)
+      settingsDirty.current = false
       setSettings(restoredData.settings)
       setNotice('Backup restored and synced to server successfully!')
       setError('')
@@ -294,6 +317,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
         ...(isOwner
           ? [
               { id: 'logins', title: 'Staff Logins', icon: KeyRound },
+              { id: 'branches', title: 'Branches', icon: Building2 },
               { id: 'settings', title: 'Settings & Backup', icon: Settings },
             ]
           : []),
@@ -631,6 +655,8 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             menu={data.records.menu || []}
             onSaveStations={stations => save({ ...data, settings: { ...data.settings, stations } })}
           />
+        ) : section === 'branches' ? (
+          <Branches />
         ) : section === 'payments' ? (
           <PaymentsCash isOwner={isOwner} />
         ) : section === 'inventory' ? (
@@ -857,7 +883,9 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                   return
                 }
                 // Keep the tax list and kitchen stations, which are edited in their own cards.
-                save({ ...data, settings: { ...result.data, taxes: data.settings.taxes, stations: data.settings.stations } })
+                if (save({ ...data, settings: { ...result.data, taxes: data.settings.taxes, stations: data.settings.stations } })) {
+                  settingsDirty.current = false
+                }
               }}
             >
               <h3>Restaurant Identity (Printed on 80mm Receipts)</h3>
@@ -872,7 +900,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                         key === 'phone' ? '+1 (555) 234-5678' : key === 'address' ? '120 Main St, Suite 100' : ''
                       }
                       value={settings[key]}
-                      onChange={e => setSettings({ ...settings, [key]: e.target.value })}
+                      onChange={e => editSettings({ [key]: e.target.value })}
                     />
                   </label>
                 ))}
@@ -880,7 +908,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                   Restaurant timezone
                   <select
                     value={settings.timeZone}
-                    onChange={e => setSettings({ ...settings, timeZone: e.target.value as typeof settings.timeZone })}
+                    onChange={e => editSettings({ timeZone: e.target.value as typeof settings.timeZone })}
                   >
                     {TIME_ZONES.map(zone => (
                       <option key={zone}>{zone}</option>
@@ -888,6 +916,17 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                   </select>
                 </label>
               </div>
+              <LogoPicker logo={settings.logo || ''} onChange={logo => editSettings({ logo })} />
+              <label className="settings-footer-field">
+                Line at the bottom of bills
+                <input
+                  maxLength={160}
+                  placeholder="Thank you, come again"
+                  value={settings.receiptFooter || ''}
+                  onChange={e => editSettings({ receiptFooter: e.target.value })}
+                />
+                <small>Printed as the last line of every bill. Leave empty for none.</small>
+              </label>
               <button className="primary">Save Identity & Sync to All Stations</button>
             </form>
 
@@ -964,6 +1003,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
         <Billing
           order={billOrder}
           cashier="Owner / Admin"
+          canRefund
           onClose={() => setBillOrder(null)}
           onPaid={async () => {
             setOrders(await refreshOrders())

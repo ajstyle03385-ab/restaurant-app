@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Ban, KeyRound, Pencil, Plus, RotateCcw } from 'lucide-react'
 import type { Entry, Station } from './model'
-import { serviceRequest } from './service'
+import { activeBranch, getBranches, serviceRequest, type Branch } from './service'
 import { blankStation, menuCategories, upsertStation } from './stations'
 import { StationForm } from './StationSettings'
 import PasswordField from './PasswordField'
@@ -21,11 +21,15 @@ const ROLES: { id: Exclude<Role, 'owner'>; label: string; opens: string }[] = [
   { id: 'manager', label: 'Manager', opens: 'Manager hub and admin, without the cash drawer, settings or staff logins.' },
 ]
 const roleLabel = (role: Role) => (role === 'owner' ? 'Owner' : ROLES.find(item => item.id === role)?.label || role)
+/** Restaurants of the company, for the "Works at" choice. With one restaurant none of it is shown. */
+type Places = { all: Branch[]; open: Branch[]; here: string; many: boolean; nameOf: (id: string) => string }
+const branchOf = (login: Login) => login.branch || 'main'
 
 /**
  * Admin → Staff Logins (owner only): the people who can sign in, with which role, and on which kitchen station.
  * A login is made for a person from the employee list. Kitchen tablets on the wall are not people:
  * their logins are made in Admin → Kitchen Screens (KDS).
+ * A company with several restaurants also chooses where each login works: the person only sees that one.
  */
 export default function StaffLogins({
   stations,
@@ -39,6 +43,7 @@ export default function StaffLogins({
 }) {
   const [logins, setLogins] = useState<Login[]>([])
   const [people, setPeople] = useState<Person[]>([])
+  const [branches, setBranches] = useState<Branch[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -46,11 +51,13 @@ export default function StaffLogins({
 
   async function load() {
     try {
-      const [staff, hr] = await Promise.all([
+      const [staff, hr, company] = await Promise.all([
         serviceRequest('staff-logins') as Promise<{ logins: Login[] }>,
         hrApi<HrData>('bootstrap').catch(() => null),
+        getBranches().catch(() => null),
       ])
       setLogins(staff.logins.filter(login => !login.screen))
+      if (company) setBranches(company.branches)
       if (hr) setPeople(hr.employees.map(e => ({ id: e.id, name: e.name, designation: e.designation, active: e.active })))
       setError('')
     } catch (e) {
@@ -95,7 +102,16 @@ export default function StaffLogins({
   }
 
   const kitchen: Kitchen = { stations, menu, onCreate: station => void onSaveStations(upsertStation(stations, station)) }
-  const taken = new Set(logins.map(login => login.employeeId).filter(Boolean))
+  const here = activeBranch() || 'main'
+  const places: Places = {
+    all: branches,
+    open: branches.filter(branch => branch.active),
+    here,
+    many: branches.length > 1,
+    nameOf: id => branches.find(branch => branch.id === id)?.name || id,
+  }
+  // The employee list and the kitchen stations on this screen are those of the branch being worked in.
+  const taken = new Set(logins.filter(login => branchOf(login) === here).map(login => login.employeeId).filter(Boolean))
   const free = people.filter(person => person.active && !taken.has(person.id))
 
   return (
@@ -126,9 +142,17 @@ export default function StaffLogins({
         </p>
       )}
 
-      {open?.kind === 'new' && <NewLogin people={free} kitchen={kitchen} onCancel={() => setOpen(null)} onDone={done} />}
+      {open?.kind === 'new' && <NewLogin people={free} kitchen={kitchen} places={places} onCancel={() => setOpen(null)} onDone={done} />}
       {open?.kind === 'edit' && (
-        <EditLogin key={open.login.id} login={open.login} kitchen={kitchen} current={stationsOf(open.login.id).map(s => s.id)} onCancel={() => setOpen(null)} onDone={done} />
+        <EditLogin
+          key={open.login.id}
+          login={open.login}
+          kitchen={kitchen}
+          places={places}
+          current={stationsOf(open.login.id).map(s => s.id)}
+          onCancel={() => setOpen(null)}
+          onDone={done}
+        />
       )}
       {open?.kind === 'password' && <ResetPassword key={open.login.id} login={open.login} onCancel={() => setOpen(null)} onDone={done} />}
 
@@ -148,6 +172,7 @@ export default function StaffLogins({
                   <th>Name</th>
                   <th>Username</th>
                   <th>Role</th>
+                  {places.many && <th>Branch</th>}
                   <th>Kitchen station</th>
                   <th>Status</th>
                   <th>Last sign-in</th>
@@ -156,7 +181,9 @@ export default function StaffLogins({
               </thead>
               <tbody>
                 {logins.map(login => {
-                  const person = people.find(item => item.id === login.employeeId)
+                  const elsewhere = branchOf(login) !== here
+                  const person = elsewhere ? undefined : people.find(item => item.id === login.employeeId)
+                  const closed = places.all.some(branch => branch.id === branchOf(login) && !branch.active)
                   const placed = stationsOf(login.id)
                   return (
                     <tr key={login.id} className={login.active ? '' : 'blocked'}>
@@ -174,9 +201,23 @@ export default function StaffLogins({
                         <code>{login.username}</code>
                       </td>
                       <td>{roleLabel(login.role)}</td>
+                      {places.many && (
+                        <td>
+                          {login.role === 'owner' ? (
+                            <small className="store-muted">All branches</small>
+                          ) : (
+                            <span className={'staff-branch' + (elsewhere ? '' : ' here')}>
+                              {places.nameOf(branchOf(login))}
+                              {closed ? ' (closed)' : ''}
+                            </span>
+                          )}
+                        </td>
+                      )}
                       <td>
                         {login.role !== 'kitchen' ? (
                           '—'
+                        ) : elsewhere ? (
+                          <small className="store-muted">Set in that branch</small>
                         ) : placed.length ? (
                           placed.map(station => station.name).join(', ')
                         ) : (
@@ -194,7 +235,12 @@ export default function StaffLogins({
                           <small className="store-muted">Managed on the server</small>
                         ) : (
                           <>
-                            <button className="icon-btn" title="Change role or station" aria-label={'Edit ' + login.username} onClick={() => setOpen({ kind: 'edit', login })}>
+                            <button
+                              className="icon-btn"
+                              title={places.many ? 'Change role, station or branch' : 'Change role or station'}
+                              aria-label={'Edit ' + login.username}
+                              onClick={() => setOpen({ kind: 'edit', login })}
+                            >
                               <Pencil size={14} />
                             </button>
                             <button className="icon-btn" title="Set a new password" aria-label={'New password for ' + login.username} onClick={() => setOpen({ kind: 'password', login })}>
@@ -310,7 +356,25 @@ function RolePicker({ value, onChange }: { value: Role; onChange: (role: Exclude
 
 type Done = (message: string, loginId?: string, picked?: string[]) => Promise<void>
 
-function NewLogin({ people, kitchen, onCancel, onDone }: { people: Person[]; kitchen: Kitchen; onCancel: () => void; onDone: Done }) {
+/** "Works at": the restaurant a login belongs to. Shown only when the company has more than one. */
+function BranchField({ value, options, onChange, hint }: { value: string; options: { id: string; label: string }[]; onChange: (id: string) => void; hint: string }) {
+  return (
+    <label className="store-field">
+      <span>Works at</span>
+      <select value={value} onChange={event => onChange(event.target.value)}>
+        {options.map(option => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <small className="store-muted">{hint}</small>
+    </label>
+  )
+}
+
+function NewLogin({ people, kitchen, places, onCancel, onDone }: { people: Person[]; kitchen: Kitchen; places: Places; onCancel: () => void; onDone: Done }) {
+  const [branch, setBranch] = useState(places.here)
   const [employeeId, setEmployeeId] = useState('')
   const [name, setName] = useState('')
   const [username, setUsername] = useState('')
@@ -320,8 +384,15 @@ function NewLogin({ people, kitchen, onCancel, onDone }: { people: Person[]; kit
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const person = people.find(item => item.id === employeeId)
+  // Employees and kitchen stations listed here are those of the branch being worked in, not of another one.
+  const elsewhere = places.many && branch !== places.here
+  const person = elsewhere ? undefined : people.find(item => item.id === employeeId)
   const displayName = person ? person.name : name
+
+  function chooseBranch(id: string) {
+    setBranch(id)
+    if (id !== places.here && !typedUsername) setUsername(suggestUsername(name))
+  }
 
   function chooseEmployee(id: string) {
     setEmployeeId(id)
@@ -337,11 +408,12 @@ function NewLogin({ people, kitchen, onCancel, onDone }: { people: Person[]; kit
     setBusy(true)
     setError('')
     try {
-      const { login } = (await serviceRequest('staff-logins', { username, name: displayName, role, employeeId, password })) as { login: Login }
+      const body = { username, name: displayName, role, employeeId: person ? employeeId : '', password }
+      const { login } = (await serviceRequest('staff-logins', places.many ? { ...body, branch } : body)) as { login: Login }
       await onDone(
-        `Login created for ${login.name}. Username: ${login.username}. Give them the password you set — it can not be shown again.`,
+        `Login created for ${login.name}${places.many ? ' at ' + places.nameOf(branch) : ''}. Username: ${login.username}. Give them the password you set — it can not be shown again.`,
         login.id,
-        role === 'kitchen' ? picked : []
+        role === 'kitchen' && !elsewhere ? picked : []
       )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create the login.')
@@ -353,11 +425,24 @@ function NewLogin({ people, kitchen, onCancel, onDone }: { people: Person[]; kit
     <form className="store-card staff-form" onSubmit={submit}>
       <h2>New staff login</h2>
       <RolePicker value={role} onChange={setRole} />
-      {role === 'kitchen' && <StationPicker kitchen={kitchen} picked={picked} onChange={setPicked} />}
+      {role === 'kitchen' &&
+        (elsewhere ? (
+          <small className="store-muted">Switch to that branch to choose the kitchen station this login cooks for.</small>
+        ) : (
+          <StationPicker kitchen={kitchen} picked={picked} onChange={setPicked} />
+        ))}
       <div className="store-fields">
+        {places.many && (
+          <BranchField
+            value={branch}
+            options={places.open.map(item => ({ id: item.id, label: item.name }))}
+            onChange={chooseBranch}
+            hint="The person only sees this restaurant: its menu, tables, orders and stock."
+          />
+        )}
         <label className="store-field">
           <span>Who is this login for?</span>
-          <select value={employeeId} onChange={e => chooseEmployee(e.target.value)}>
+          <select value={elsewhere ? '' : employeeId} disabled={elsewhere} onChange={e => chooseEmployee(e.target.value)}>
             <option value="">Someone not in the employee list (type the name)</option>
             {people.map(item => (
               <option key={item.id} value={item.id}>
@@ -367,7 +452,9 @@ function NewLogin({ people, kitchen, onCancel, onDone }: { people: Person[]; kit
             ))}
           </select>
           <small className="store-muted">
-            {people.length
+            {elsewhere
+              ? 'Switch to that branch to pick from its employees. Until then, type the name.'
+              : people.length
               ? 'Employees without a login are listed. Add new people in Employees first.'
               : 'No employees without a login. Add the person in Employees first, or type their name.'}
           </small>
@@ -420,12 +507,35 @@ function NewLogin({ people, kitchen, onCancel, onDone }: { people: Person[]; kit
   )
 }
 
-function EditLogin({ login, kitchen, current, onCancel, onDone }: { login: Login; kitchen: Kitchen; current: string[]; onCancel: () => void; onDone: Done }) {
+function EditLogin({
+  login,
+  kitchen,
+  places,
+  current,
+  onCancel,
+  onDone,
+}: {
+  login: Login
+  kitchen: Kitchen
+  places: Places
+  current: string[]
+  onCancel: () => void
+  onDone: Done
+}) {
+  const from = branchOf(login)
+  const [branch, setBranch] = useState(from)
   const [name, setName] = useState(login.name)
   const [role, setRole] = useState<Exclude<Role, 'owner'>>(login.role === 'owner' ? 'manager' : login.role)
   const [picked, setPicked] = useState<string[]>(current)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const moving = branch !== from
+  // The stations on this screen belong to the branch being worked in.
+  const elsewhere = branch !== places.here
+  // A login in a closed branch can be moved out of it, so that branch stays in the list until then.
+  const options = places.all
+    .filter(item => item.active || item.id === from)
+    .map(item => ({ id: item.id, label: item.name + (item.active ? '' : ' (closed)') }))
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -433,12 +543,14 @@ function EditLogin({ login, kitchen, current, onCancel, onDone }: { login: Login
     setBusy(true)
     setError('')
     try {
-      await serviceRequest('staff-logins/' + encodeURIComponent(login.id), login.employeeId ? { role } : { role, name })
+      const change = login.employeeId ? { role } : { role, name }
+      await serviceRequest('staff-logins/' + encodeURIComponent(login.id), moving ? { ...change, branch } : change)
       const moved = role !== login.role && (role === 'manager' || login.role === 'manager')
       await onDone(
-        `${login.username} updated.` + (moved ? ' If the new role needs a longer password, set a new one now.' : ''),
+        (moving ? `${login.username} now works at ${places.nameOf(branch)}.` : `${login.username} updated.`) +
+          (moved ? ' If the new role needs a longer password, set a new one now.' : ''),
         login.id,
-        role === 'kitchen' ? picked : []
+        role === 'kitchen' && !elsewhere ? picked : []
       )
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update the login.')
@@ -452,8 +564,25 @@ function EditLogin({ login, kitchen, current, onCancel, onDone }: { login: Login
         Change login <code>{login.username}</code>
       </h2>
       <RolePicker value={role} onChange={setRole} />
-      {role === 'kitchen' && <StationPicker kitchen={kitchen} picked={picked} onChange={setPicked} />}
+      {role === 'kitchen' &&
+        (elsewhere ? (
+          <small className="store-muted">Switch to that branch to choose the kitchen station this login cooks for.</small>
+        ) : (
+          <StationPicker kitchen={kitchen} picked={picked} onChange={setPicked} />
+        ))}
       <div className="store-fields">
+        {places.many && (
+          <BranchField
+            value={branch}
+            options={options}
+            onChange={setBranch}
+            hint={
+              moving && login.employeeId
+                ? `Only the login moves. Their employee record stays in ${places.nameOf(from)}: add them to the new branch's employees too.`
+                : 'The person only sees this restaurant. Choose another one to move the login there.'
+            }
+          />
+        )}
         {login.employeeId ? (
           <label className="store-field">
             <span>Name</span>

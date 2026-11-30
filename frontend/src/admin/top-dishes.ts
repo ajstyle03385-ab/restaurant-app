@@ -5,7 +5,8 @@ export const PERIODS: { id: Period; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: '7d', label: '7 days' },
   { id: '30d', label: '30 days' },
-  { id: 'all', label: 'All time' },
+  // The admin screens load three months of orders, so that is what "all" covers.
+  { id: 'all', label: '3 months' },
 ]
 
 export type DishSale = {

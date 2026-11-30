@@ -11,6 +11,7 @@ export type RealtimePayload = {
     | 'order:item-toggled'
     | 'order:waiter-called'
     | 'order:cancelled'
+    | 'order:refunded'
     | 'order:bill-requested'
     | 'order:items-added'
     | 'order:paid'
@@ -20,6 +21,8 @@ export type RealtimePayload = {
     | 'store:updated'
     | 'menu:availability'
     | 'cash:updated'
+  /** The restaurant this happened in. Screens of other branches ignore the event. */
+  branch?: string
   /** Roles that should see a toast for this event; everyone when omitted. */
   audience?: string[]
   orderId?: string

@@ -93,7 +93,8 @@ export type Payment = {
   changeCents: number
   reference: string
   created: string
-  source: 'demo'
+  /** 'demo' on records made by the earlier demo build. */
+  source: 'demo' | 'counter'
   order: Order
   cashier: string
 }
@@ -127,17 +128,27 @@ export type State = {
   workspace?: Record<string, unknown>
   /** Live "86 board": dishes the kitchen/store marked as running low or finished. Missing = available. */
   availability?: Record<string, Availability>
-  /** Cash the owner added to the drawer (opening float etc.). Card and online money is never touched here. */
-  cash?: CashMovement[]
-  /**
-   * Cash the owner took out. At the owner's request no entry is kept for removals (no date, reason or list):
-   * only this running total, which the drawer balance needs. Recorded sales are never changed.
-   */
-  cashRemovedCents?: number
-  /** Ids of recent removals, only so a retried request is not counted twice. */
-  cashRemoveIds?: string[]
+  /** Refunds given on the payments above. A payment is never changed; a refund is a record of its own. */
+  refunds?: Refund[]
 }
 
+/** Money given back on a paid bill. Several part refunds are allowed up to the amount that was paid. */
+export type Refund = {
+  id: string
+  paymentId: string
+  orderId: string
+  method: Payment['method']
+  amountCents: number
+  reason: string
+  by: string
+  byRole: string
+  created: string
+}
+
+/**
+ * Cash put into or taken out of the drawer by hand (opening float, bank deposit, paying a supplier…).
+ * Every movement is kept with who, when and why, so the drawer can always be explained.
+ */
 export type CashMovement = {
   id: string
   type: 'remove' | 'add'
@@ -149,64 +160,100 @@ export type CashMovement = {
   at: string
 }
 
-/** Older data kept removal entries; fold them into the running total and drop them. Returns true if changed. */
-export function foldCashRemovals(state: State) {
-  const removes = (state.cash || []).filter(m => m.type === 'remove')
-  if (!removes.length) return false
-  state.cashRemovedCents = (state.cashRemovedCents || 0) + removes.reduce((sum, m) => sum + m.amountCents, 0)
-  state.cash = (state.cash || []).filter(m => m.type !== 'remove')
-  return true
+/** One cashier shift, closed by counting the drawer. Totals cover everything since the previous close. */
+export type Shift = {
+  id: string
+  openedAt: string
+  closedAt: string
+  closedBy: string
+  closedByRole: string
+  note: string
+  orders: number
+  /** Money taken, per method, before refunds. */
+  salesCents: Record<Payment['method'], number>
+  refundsCents: Record<Payment['method'], number>
+  cashAddedCents: number
+  cashRemovedCents: number
+  cancelledOrders: number
+  cancelledValueCents: number
+  /** What the drawer should hold, what was counted, and counted − expected. */
+  expectedCashCents: number
+  countedCashCents: number
+  differenceCents: number
 }
 
-/** Cash in the drawer = all cash sales + cash added − cash removed. */
-export function cashInHandCents(state: State) {
-  const sales = state.payments.filter(p => p.method === 'Cash').reduce((sum, p) => sum + p.amountCents, 0)
-  const moves = (state.cash || []).reduce((sum, m) => sum + (m.type === 'add' ? m.amountCents : -m.amountCents), 0)
-  return sales + moves - (state.cashRemovedCents || 0)
+export function parseMoney(value: unknown, message = 'Enter a valid amount.'): number {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new ServiceError(400, message)
+  const [whole, fraction = ''] = text.split('.')
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+  if (!Number.isSafeInteger(cents) || cents > 10_000_000_000) throw new ServiceError(400, message)
+  return cents
 }
 
 const cashInput = z.object({
   id: z.string().uuid(),
   type: z.enum(['remove', 'add']),
-  amount: z.string().trim().regex(/^\d+(\.\d{1,2})?$/, 'Enter a valid amount.'),
-  reason: z.string().trim().max(80).default(''),
+  amount: z.string(),
+  reason: z.string().trim().min(2, 'Choose a reason.').max(80),
   note: z.string().trim().max(200).default(''),
 })
 
-/** Only the owner removes cash from the drawer (or adds cash). Retrying the same id does nothing twice. */
-export function recordCash(state: State, body: unknown, actor: Actor): { type: 'remove' | 'add'; amountCents: number } {
-  if (actor.role !== 'owner') throw new ServiceError(403, 'Only the owner can remove or add cash.')
+/**
+ * Owner or manager adds cash to the drawer or takes cash out. `inHandCents` is what the drawer holds now:
+ * more than that can not be taken out. The movement is returned for the caller to store.
+ */
+export function cashMovement(body: unknown, actor: Actor, inHandCents: number): CashMovement {
+  if (!['owner', 'manager'].includes(actor.role)) throw new ServiceError(403, 'Only the owner or a manager can add or remove cash.')
   const parsed = cashInput.safeParse(body)
   if (!parsed.success) throw new ServiceError(400, parsed.error.issues[0]?.message || 'Invalid cash entry.')
   const input = parsed.data
-  foldCashRemovals(state)
-  state.cash ??= []
-  const existing = state.cash.find(m => m.id === input.id)
-  if (existing) return existing
-  if (state.cashRemoveIds?.includes(input.id)) return { type: 'remove', amountCents: 0 }
-  const [whole, fraction = ''] = input.amount.split('.')
-  const amountCents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
-  if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 10_000_000_000) throw new ServiceError(400, 'Enter a valid amount.')
-  if (input.type === 'remove') {
-    const inHand = cashInHandCents(state)
-    if (amountCents > inHand) throw new ServiceError(409, `Only ${(inHand / 100).toFixed(2)} cash is in the drawer.`)
-    state.cashRemovedCents = (state.cashRemovedCents || 0) + amountCents
-    state.cashRemoveIds = [input.id, ...(state.cashRemoveIds || [])].slice(0, 50)
-    return { type: 'remove', amountCents }
+  const amountCents = parseMoney(input.amount)
+  if (amountCents <= 0) throw new ServiceError(400, 'Enter a valid amount.')
+  if (input.type === 'remove' && amountCents > inHandCents) {
+    throw new ServiceError(409, `Only ${(Math.max(0, inHandCents) / 100).toFixed(2)} cash is in the drawer.`)
   }
-  if (!input.reason) throw new ServiceError(400, 'Choose a reason.')
-  const movement: CashMovement = {
-    id: input.id,
-    type: 'add',
+  return { id: input.id, type: input.type, amountCents, reason: input.reason, note: input.note, by: actor.name, byRole: actor.role, at: new Date().toISOString() }
+}
+
+/**
+ * Gives money back on a paid bill. Owner or manager only, with a reason. Part refunds add up to at most
+ * what was paid. A cash refund needs that much cash in the drawer (`cashInHandCents`).
+ */
+export function refundPayment(state: State, orderId: string, body: unknown, actor: Actor, cashInHandCents: number): Refund {
+  if (!['owner', 'manager'].includes(actor.role)) throw new ServiceError(403, 'Only the owner or a manager can refund a bill.')
+  const parsed = z
+    .object({ id: z.string().uuid(), amount: z.string(), reason: z.string().trim().min(3, 'Give a reason for the refund.').max(200) })
+    .safeParse(body)
+  if (!parsed.success) throw new ServiceError(400, parsed.error.issues[0]?.message || 'Invalid refund.')
+  const payment = state.payments.find(p => p.orderId === orderId)
+  if (!payment) throw new ServiceError(404, 'This order has no payment to refund.')
+  state.refunds ??= []
+  const existing = state.refunds.find(refund => refund.id === parsed.data.id)
+  if (existing) return existing
+  const amountCents = parseMoney(parsed.data.amount)
+  if (amountCents <= 0) throw new ServiceError(400, 'Enter the amount to refund.')
+  const already = state.refunds.filter(refund => refund.paymentId === payment.id).reduce((sum, refund) => sum + refund.amountCents, 0)
+  const left = payment.amountCents - already
+  if (amountCents > left) {
+    throw new ServiceError(409, left <= 0 ? 'This bill is already fully refunded.' : `Only ${(left / 100).toFixed(2)} of this bill can still be refunded.`)
+  }
+  if (payment.method === 'Cash' && amountCents > cashInHandCents) {
+    throw new ServiceError(409, `Only ${(Math.max(0, cashInHandCents) / 100).toFixed(2)} cash is in the drawer.`)
+  }
+  const refund: Refund = {
+    id: parsed.data.id,
+    paymentId: payment.id,
+    orderId,
+    method: payment.method,
     amountCents,
-    reason: input.reason,
-    note: input.note,
+    reason: parsed.data.reason,
     by: actor.name,
     byRole: actor.role,
-    at: new Date().toISOString(),
+    created: new Date().toISOString(),
   }
-  state.cash.unshift(movement)
-  return movement
+  state.refunds.push(refund)
+  return refund
 }
 
 export type Availability = {
@@ -633,6 +680,8 @@ export function payOrder(state: State, id: string, body: unknown, actor: Actor):
   const input = z.object({
     method: z.enum(['Cash', 'Card', 'Online']),
     received: z.string().max(20),
+    /** Card slip or online transfer number typed by the cashier (optional). */
+    reference: z.string().trim().max(60).optional(),
     discountPercent: z.number().min(0).max(100).optional(),
     taxPercent: z.number().min(0).max(50).optional(),
     taxes: z.array(taxInput).max(8).optional(),
@@ -678,9 +727,9 @@ export function payOrder(state: State, id: string, body: unknown, actor: Actor):
     amountCents,
     tenderedCents,
     changeCents: tenderedCents - amountCents,
-    reference: 'DEMO-' + crypto.randomUUID().slice(0, 8),
+    reference: input.reference || 'RCPT-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
     created: new Date().toISOString(),
-    source: 'demo',
+    source: 'counter',
     order: snapshot,
     cashier: actor.name,
   }

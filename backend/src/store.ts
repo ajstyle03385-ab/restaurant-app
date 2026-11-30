@@ -31,39 +31,47 @@ import {
 import { broadcastEvent } from './realtime.js'
 import { approvalMessage, lowStockMessage, sendStoreAlert, storeAlertConfig } from './store-alerts.js'
 import { setSavedConnectionReader, whatsappConfig } from './whatsapp.js'
+import { MAIN_BRANCH, branchPath } from './branches.js'
 import { listNotifications, type LowStockAlert } from './store-service.js'
 
 export const storeRouter = Router()
 
-let db: DatabaseSync | undefined
-function database() {
+// Each branch keeps its own store room: its own stock, requests, settings and invoice photos.
+const handles = new Map<string, DatabaseSync>()
+function database(branch: string) {
+  let db = handles.get(branch)
   if (!db) {
-    const path = resolve(process.env.STORE_DATABASE_PATH || 'data/store.sqlite')
+    const path = branchPath(branch, 'STORE_DATABASE_PATH', 'store.sqlite')
     mkdirSync(dirname(path), { recursive: true })
     db = new DatabaseSync(path)
     db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;')
     migrateStore(db)
+    handles.set(branch, db)
   }
   return db
 }
+/** The restaurant the signed-in person is working in. */
+const branchOf = (req: Request) => req.session.user?.branch || MAIN_BRANCH
 
 // Offers and alerts read the WhatsApp connection the owner saved in the settings screen from here.
+// One connection serves the whole company; it is kept with the first branch.
 setSavedConnectionReader(() => {
-  const saved = getWhatsAppConnection(database())
+  const saved = getWhatsAppConnection(database(MAIN_BRANCH))
   return Object.fromEntries(Object.entries(saved).filter(([, value]) => value))
 })
 
 export function closeStoreDatabase() {
-  db?.close()
-  db = undefined
+  for (const db of handles.values()) db.close()
+  handles.clear()
 }
 
-const uploadDir = () => {
-  const dir = resolve(process.env.STORE_UPLOAD_PATH || 'data/store-uploads')
+const uploadDir = (branch: string) => {
+  // STORE_UPLOAD_PATH names a folder; the last part is used as the folder name inside each branch.
+  const dir = branchPath(branch, 'STORE_UPLOAD_PATH', 'store-uploads')
   mkdirSync(dir, { recursive: true })
   return dir
 }
-const photoExists = (id: string) => PHOTO_ID.test(id) && existsSync(join(uploadDir(), id))
+const photoExists = (branch: string, id: string) => PHOTO_ID.test(id) && existsSync(join(uploadDir(branch), id))
 
 /** Detects the image type from its first bytes; the browser-declared type is never trusted. */
 function imageExtension(buffer: Buffer): 'jpg' | 'png' | 'webp' | null {
@@ -103,7 +111,7 @@ const queryText = (value: unknown) => (typeof value === 'string' ? value : undef
 
 storeRouter.get('/store/bootstrap', (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const actor = actorOf(req)
     res.json({
       items: listItems(store),
@@ -127,9 +135,9 @@ storeRouter.get('/store/bootstrap', (req, res) => {
 })
 
 /** Small numbers for sidebar badges: pending approvals and items at/below their minimum. */
-storeRouter.get('/store/summary', (_req, res) => {
+storeRouter.get('/store/summary', (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const pending = store.prepare("SELECT COUNT(*) AS n FROM store_requests WHERE status = 'pending'").get() as { n: number }
     const low = store.prepare('SELECT COUNT(*) AS n FROM store_items WHERE archived = 0 AND min_milli > 0 AND qty_milli <= min_milli').get() as { n: number }
     res.json({ pending: Number(pending.n), lowStock: Number(low.n) })
@@ -141,7 +149,7 @@ storeRouter.get('/store/summary', (_req, res) => {
 storeRouter.get('/store/movements', (req, res) => {
   try {
     res.json({
-      movements: listMovements(database(), {
+      movements: listMovements(database(branchOf(req)), {
         itemId: queryText(req.query.itemId),
         from: queryText(req.query.from),
         limit: Number(req.query.limit) || 1000,
@@ -154,12 +162,12 @@ storeRouter.get('/store/movements', (req, res) => {
 
 storeRouter.post(['/store/items', '/store/items/:id'], (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const actor = actorOf(req)
     const result = transaction(store, () => saveItemWithQuantity(store, actor, req.params.id ? String(req.params.id) : undefined, req.body))
-    broadcastEvent({ type: 'store:updated', actorName: actor.name, actorRole: actor.role })
+    broadcastEvent({ branch: branchOf(req), type: 'store:updated', actorName: actor.name, actorRole: actor.role })
     if (result.request && !result.applied) {
-      broadcastEvent({ type: 'store:submitted', actorName: actor.name, actorRole: actor.role, audience: ['owner', 'manager'], message: `Stock count for ${result.item.name} waiting for approval, by ${actor.name}` })
+      broadcastEvent({ branch: branchOf(req), type: 'store:submitted', actorName: actor.name, actorRole: actor.role, audience: ['owner', 'manager'], message: `Stock count for ${result.item.name} waiting for approval, by ${actor.name}` })
     }
     res.json(result)
   } catch (error) {
@@ -169,9 +177,9 @@ storeRouter.post(['/store/items', '/store/items/:id'], (req, res) => {
 
 storeRouter.post('/store/requests', (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const actor = actorOf(req)
-    const { request, created } = transaction(store, () => submitRequest(store, actor, req.body, photoExists))
+    const { request, created } = transaction(store, () => submitRequest(store, actor, req.body, id => photoExists(branchOf(req), id)))
     if (created) {
       const what =
         request.kind === 'receive'
@@ -179,10 +187,10 @@ storeRouter.post('/store/requests', (req, res) => {
           : request.kind === 'waste'
           ? `Wastage report waiting for approval (${request.lines.length} items) by ${actor.name}`
           : `Stock count waiting for approval (${request.lines.length} items) by ${actor.name}`
-      broadcastEvent({ type: 'store:submitted', actorName: actor.name, actorRole: actor.role, audience: ['owner', 'manager'], message: what })
+      broadcastEvent({ branch: branchOf(req), type: 'store:submitted', actorName: actor.name, actorRole: actor.role, audience: ['owner', 'manager'], message: what })
       const photo = request.photos[0]
       void sendStoreAlert(store, 'approval', approvalMessage(request, getSettings(store).currency), {
-        photoPath: photo && photoExists(photo) ? join(uploadDir(), photo) : undefined,
+        photoPath: photo && photoExists(branchOf(req), photo) ? join(uploadDir(branchOf(req)), photo) : undefined,
       })
     }
     res.status(created ? 201 : 200).json({ request })
@@ -193,7 +201,7 @@ storeRouter.post('/store/requests', (req, res) => {
 
 storeRouter.post(['/store/requests/:id/approve', '/store/requests/:id/reject'], (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const actor = actorOf(req)
     const id = String(req.params.id)
     const approve = req.path.endsWith('/approve')
@@ -201,6 +209,7 @@ storeRouter.post(['/store/requests/:id/approve', '/store/requests/:id/reject'], 
     const request = transaction(store, () => (approve ? approveRequest(store, actor, id, req.body, low) : rejectRequest(store, actor, id, req.body)))
     if (low.length) void sendStoreAlert(store, 'low-stock', lowStockMessage(low))
     broadcastEvent({
+      branch: branchOf(req),
       type: 'store:reviewed',
       actorName: actor.name,
       actorRole: actor.role,
@@ -216,12 +225,12 @@ storeRouter.post(['/store/requests/:id/approve', '/store/requests/:id/reject'], 
 
 storeRouter.post('/store/issue', (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const actor = actorOf(req)
     const low: LowStockAlert[] = []
     const result = transaction(store, () => issueStock(store, actor, req.body, low))
     if (low.length) void sendStoreAlert(store, 'low-stock', lowStockMessage(low))
-    broadcastEvent({ type: 'store:updated', actorName: actor.name, actorRole: actor.role })
+    broadcastEvent({ branch: branchOf(req), type: 'store:updated', actorName: actor.name, actorRole: actor.role })
     res.json(result)
   } catch (error) {
     fail(res, error)
@@ -230,7 +239,7 @@ storeRouter.post('/store/issue', (req, res) => {
 
 storeRouter.post('/store/settings', (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     res.json({ settings: saveSettings(store, actorOf(req), req.body) })
   } catch (error) {
     fail(res, error)
@@ -240,7 +249,7 @@ storeRouter.post('/store/settings', (req, res) => {
 /** Owner checks the WhatsApp alert setup with one test message to every admin number. */
 storeRouter.post('/store/alerts/test', async (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const actor = actorOf(req)
     if (actor.role !== 'owner') throw new StoreError(403, 'Only the owner can send a test alert.')
     const result = await sendStoreAlert(store, 'test', `Test alert from the store system, sent by ${actor.name}. Admin WhatsApp alerts are working.`)
@@ -259,7 +268,7 @@ storeRouter.post('/store/uploads', express.raw({ type: ['image/jpeg', 'image/png
     const extension = imageExtension(body)
     if (!extension) throw new StoreError(400, 'That file is not a JPG, PNG or WEBP photo.')
     const id = `${randomUUID()}.${extension}`
-    await writeFile(join(uploadDir(), id), body, { flag: 'wx' })
+    await writeFile(join(uploadDir(branchOf(req)), id), body, { flag: 'wx' })
     res.status(201).json({ id })
   } catch (error) {
     fail(res, error)
@@ -268,19 +277,19 @@ storeRouter.post('/store/uploads', express.raw({ type: ['image/jpeg', 'image/png
 
 storeRouter.get('/store/uploads/:id', (req, res) => {
   const id = String(req.params.id)
-  if (!photoExists(id)) {
+  if (!photoExists(branchOf(req), id)) {
     res.status(404).json({ error: 'Photo not found.' })
     return
   }
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'")
   // Revalidate every time so a signed-out or other-role browser can not reuse a cached invoice photo.
   res.setHeader('Cache-Control', 'private, no-cache')
-  res.sendFile(id, { root: uploadDir(), dotfiles: 'deny' })
+  res.sendFile(id, { root: uploadDir(branchOf(req)), dotfiles: 'deny' })
 })
 
 storeRouter.get('/store/requests/:id', (req, res) => {
   try {
-    const request = getRequest(database(), String(req.params.id))
+    const request = getRequest(database(branchOf(req)), String(req.params.id))
     if (!request) throw new StoreError(404, 'Request not found.')
     res.json({ request })
   } catch (error) {
@@ -289,9 +298,9 @@ storeRouter.get('/store/requests/:id', (req, res) => {
 })
 
 /** WhatsApp alert to the admin numbers from Store → Settings (uses the "low stock" switch). Never throws. */
-export function notifyAdmins(message: string) {
+export function notifyAdmins(message: string, branch: string = MAIN_BRANCH) {
   try {
-    return sendStoreAlert(database(), 'low-stock', message)
+    return sendStoreAlert(database(branch), 'low-stock', message)
   } catch {
     return Promise.resolve(undefined)
   }

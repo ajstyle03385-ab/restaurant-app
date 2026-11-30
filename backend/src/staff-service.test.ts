@@ -61,7 +61,7 @@ test('passwords: 8 characters for floor staff, 12 for managers and owners, 72 at
 test('blocking, role changes and password resets apply to the signed-in session at once', () => {
   const db = fresh()
   const chef = createLogin(db, owner, { username: 'pizza-kds', name: 'Pizza screen', role: 'kitchen' }, 'old')
-  assert.deepEqual(sessionState(db, chef.id), { active: true, role: 'kitchen', name: 'Pizza screen' })
+  assert.deepEqual(sessionState(db, chef.id), { active: true, role: 'kitchen', name: 'Pizza screen', branch: 'main' })
   assert.equal(sessionState(db, 'demo-kitchen-1'), undefined, 'demo and older accounts are left alone')
 
   assert.throws(() => updateLogin(db, manager, chef.id, { active: false }), status(403))

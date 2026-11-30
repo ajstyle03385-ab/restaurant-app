@@ -385,33 +385,50 @@ test('orders saved before stations existed still move through the kitchen', () =
   assert.equal(old.status, 'Ready')
 })
 
-test('cash book: only the owner removes cash, never more than is in the drawer; card and online untouched', async () => {
-  const { recordCash, cashInHandCents } = await import('./order-service.js')
+test('cash drawer: owner or manager moves cash with a reason, never more than the drawer holds', async () => {
+  const { cashMovement } = await import('./order-service.js')
   const owner = { id: 'o', name: 'Owner', role: 'owner' }
+  const manager = { id: 'm', name: 'Manager', role: 'manager' }
+  const id = crypto.randomUUID()
+  assert.throws(() => cashMovement({ id, type: 'remove', amount: '10', reason: 'Bank deposit' }, cashier, 5000), (e: ServiceError) => e.status === 403)
+  assert.throws(() => cashMovement({ id, type: 'remove', amount: '60', reason: 'Bank deposit' }, owner, 5000), (e: ServiceError) => e.status === 409)
+  assert.throws(() => cashMovement({ id, type: 'remove', amount: '1.234', reason: 'Bank deposit' }, owner, 5000), ServiceError)
+  assert.throws(() => cashMovement({ id, type: 'remove', amount: '10', reason: '' }, owner, 5000), ServiceError, 'a reason is always required')
+  const out = cashMovement({ id, type: 'remove', amount: '20', reason: 'Bank deposit', note: 'HBL' }, manager, 5000)
+  assert.deepEqual(
+    { type: out.type, amountCents: out.amountCents, reason: out.reason, note: out.note, by: out.by, byRole: out.byRole },
+    { type: 'remove', amountCents: 2000, reason: 'Bank deposit', note: 'HBL', by: 'Manager', byRole: 'manager' }
+  )
+  assert.ok(out.at)
+  assert.equal(cashMovement({ id: crypto.randomUUID(), type: 'add', amount: '100', reason: 'Opening cash' }, owner, 0).amountCents, 10000)
+})
+
+test('refund: owner or manager gives money back with a reason, in parts, up to what was paid', async () => {
+  const { refundPayment } = await import('./order-service.js')
+  const manager = { id: 'm', name: 'Manager', role: 'manager' }
   const state: State = { orders: [], payments: [] }
   const order = createOrder(state, input(), waiter) // 24.50
+  assert.throws(() => refundPayment(state, order.id, { id: crypto.randomUUID(), amount: '5', reason: 'Cold food' }, manager, 99999), (e: ServiceError) => e.status === 404)
   advanceOrder(state, order.id, { expected: 'New' }, kitchen)
   advanceOrder(state, order.id, { expected: 'Preparing' }, kitchen)
-  payOrder(state, order.id, { method: 'Cash', received: '30' }, cashier)
-  const card = createOrder(state, { ...input(), id: crypto.randomUUID() }, waiter)
-  advanceOrder(state, card.id, { expected: 'New' }, kitchen)
-  advanceOrder(state, card.id, { expected: 'Preparing' }, kitchen)
-  payOrder(state, card.id, { method: 'Card', received: '' }, cashier)
-  assert.equal(cashInHandCents(state), 2450, 'only cash sales count, the change given back is not kept')
+  const payment = payOrder(state, order.id, { method: 'Cash', received: '30' }, cashier)
+  assert.equal(payment.source, 'counter')
+  assert.match(payment.reference, /^RCPT-/)
 
-  const id = crypto.randomUUID()
-  assert.throws(() => recordCash(state, { id, type: 'remove', amount: '10', reason: 'Owner took cash' }, cashier), ServiceError)
-  assert.throws(() => recordCash(state, { id, type: 'remove', amount: '25', reason: 'Owner took cash' }, owner), (e: ServiceError) => e.status === 409)
-  assert.throws(() => recordCash(state, { id, type: 'remove', amount: '1.234', reason: 'x' }, owner), ServiceError)
-  recordCash(state, { id, type: 'remove', amount: '20', reason: 'Owner took cash' }, owner)
-  recordCash(state, { id, type: 'remove', amount: '20', reason: 'Owner took cash' }, owner) // retry
-  assert.equal(cashInHandCents(state), 450)
-  assert.throws(() => recordCash(state, { id: crypto.randomUUID(), type: 'remove', amount: '1', reason: 'x' }, { id: 'm', name: 'Manager', role: 'manager' }), (e: ServiceError) => e.status === 403)
-  recordCash(state, { id: crypto.randomUUID(), type: 'add', amount: '100', reason: 'Opening cash' }, owner)
-  assert.equal(cashInHandCents(state), 10450)
-  assert.equal(state.cash!.length, 1, 'only the added cash is listed')
-  assert.ok(state.cash!.every(m => m.type === 'add'), 'no entry is kept for removals')
-  assert.equal(state.cashRemovedCents, 2000)
+  const first = crypto.randomUUID()
+  assert.throws(() => refundPayment(state, order.id, { id: first, amount: '5', reason: 'Cold food' }, cashier, 99999), (e: ServiceError) => e.status === 403)
+  assert.throws(() => refundPayment(state, order.id, { id: first, amount: '5', reason: '' }, manager, 99999), (e: ServiceError) => e.status === 400)
+  assert.throws(() => refundPayment(state, order.id, { id: first, amount: '5', reason: 'Cold food' }, manager, 400), (e: ServiceError) => e.status === 409, 'not enough cash in the drawer')
+  const refund = refundPayment(state, order.id, { id: first, amount: '5', reason: 'Cold food' }, manager, 2450)
+  assert.deepEqual({ amountCents: refund.amountCents, method: refund.method, paymentId: refund.paymentId, by: refund.by }, { amountCents: 500, method: 'Cash', paymentId: payment.id, by: 'Manager' })
+  // The same request again is the same refund, not a second one.
+  refundPayment(state, order.id, { id: first, amount: '5', reason: 'Cold food' }, manager, 2450)
+  assert.equal(state.refunds!.length, 1)
+  assert.throws(() => refundPayment(state, order.id, { id: crypto.randomUUID(), amount: '20', reason: 'Too much' }, manager, 99999), (e: ServiceError) => e.status === 409)
+  refundPayment(state, order.id, { id: crypto.randomUUID(), amount: '19.50', reason: 'Rest of the bill' }, manager, 99999)
+  assert.throws(() => refundPayment(state, order.id, { id: crypto.randomUUID(), amount: '0.01', reason: 'Extra' }, manager, 99999), (e: ServiceError) => e.status === 409)
+  // The payment record itself is never altered.
+  assert.equal(state.payments[0].amountCents, 2450)
 })
 
 test('cashier taxes: GST %, service charge and a fixed fee are worked out on the server after discount', () => {

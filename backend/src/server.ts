@@ -1,5 +1,6 @@
 import { app } from './app.js'
 import { closeAuthDatabase } from './auth.js'
+import { closeOrderDatabases } from './order-store.js'
 import { closeStoreDatabase } from './store.js'
 import { closeHrDatabase } from './hr.js'
 import { attachSocketServer, closeSocketServer } from './realtime.js'
@@ -41,6 +42,7 @@ function shutdown() {
     server.close(async (error) => {
       try {
         closeStoreDatabase()
+        closeOrderDatabases()
         closeHrDatabase()
         await closeAuthDatabase()
         process.exitCode = error ? 1 : 0

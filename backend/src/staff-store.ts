@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import session from 'express-session'
 import { migrateStaff } from './staff-service.js'
+import { migrateBranches } from './branches.js'
 
 let db: DatabaseSync | undefined
 
@@ -14,6 +15,7 @@ export function staffDatabase() {
     db = new DatabaseSync(path)
     db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;')
     migrateStaff(db)
+    migrateBranches(db)
   }
   return db
 }

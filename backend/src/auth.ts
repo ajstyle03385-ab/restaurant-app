@@ -9,6 +9,8 @@ import { staffRouter } from './staff.js'
 import { SqliteSessionStore, closeStaffDatabase, staffDatabase } from './staff-store.js'
 import { findForSignIn, listLogins, recordSignIn, sessionState } from './staff-service.js'
 import { frontendOrigins } from './origins.js'
+import { MAIN_BRANCH, getBranch, listBranches, usableBranch } from './branches.js'
+import { branchRouter } from './branch-routes.js'
 import session from 'express-session'
 import connectPgSimple from 'connect-pg-simple'
 import type { Pool } from 'pg'
@@ -17,7 +19,8 @@ import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 
 export const roles = ['owner', 'manager', 'cashier', 'waiter', 'kitchen', 'store'] as const
-export type User = { id: string; name: string; role: typeof roles[number] }
+/** `branch` is the restaurant the person is working in right now (missing on sign-ins from before branches). */
+export type User = { id: string; name: string; role: typeof roles[number]; branch?: string }
 declare module 'express-session' {
   interface SessionData {
     user?: User
@@ -152,6 +155,8 @@ authRouter.use((req, res, next) => {
     return
   }
   if (!state) {
+    // Demo accounts have no saved login; they still work in a real, open branch.
+    user.branch = usableBranch(staffDatabase(), user.branch)
     next()
     return
   }
@@ -163,6 +168,8 @@ authRouter.use((req, res, next) => {
   }
   user.role = state.role
   user.name = state.name
+  // Staff work where their login is placed. Only the owner chooses a branch, with the switch in the top bar.
+  user.branch = usableBranch(staffDatabase(), state.role === 'owner' ? user.branch || state.branch : state.branch)
   next()
 })
 
@@ -189,6 +196,7 @@ authRouter.use(whatsappRouter)
 authRouter.use(storeRouter)
 authRouter.use(hrRouter)
 authRouter.use(staffRouter)
+authRouter.use(branchRouter)
 
 const loginSchema = z.object({
   username: z.string().trim().min(1).max(80),
@@ -248,7 +256,9 @@ authRouter.post('/demo-switch', (req, res, next) => {
       next(error)
       return
     }
-    req.session.user = { id: account.id, name: account.name, role: account.role }
+    // Switching station in the demo keeps the branch that was being looked at.
+    const branch = usableBranch(staffDatabase(), req.session.user?.branch)
+    req.session.user = { id: account.id, name: account.name, role: account.role, branch }
     req.session.save(err => (err ? next(err) : res.json({ user: req.session.user })))
   })
 })
@@ -274,7 +284,7 @@ authRouter.post(
       const result = staffLogin
         ? {
             rows: staffLogin.active
-              ? [{ id: staffLogin.id, name: staffLogin.name, role: staffLogin.role, password_hash: staffLogin.passwordHash }]
+              ? [{ id: staffLogin.id, name: staffLogin.name, role: staffLogin.role, password_hash: staffLogin.passwordHash, branch: staffLogin.branch }]
               : [],
           }
         : authPool
@@ -320,7 +330,7 @@ authRouter.post(
           next(error)
           return
         }
-        req.session.user = { id: row.id, name: row.name, role: row.role }
+        req.session.user = { id: row.id, name: row.name, role: row.role, branch: usableBranch(staffDatabase(), (row as { branch?: string }).branch) }
         req.session.save(error => (error ? next(error) : res.json({ user: req.session.user })))
       })
     } catch {
@@ -334,7 +344,37 @@ authRouter.get('/me', (req, res) => {
     res.status(401).json({ error: 'Please sign in.' })
     return
   }
-  res.json({ user: req.session.user, demoMode })
+  const user = req.session.user
+  const all = listBranches(staffDatabase()).filter(branch => branch.active)
+  const current = getBranch(staffDatabase(), user.branch || MAIN_BRANCH)
+  res.json({
+    user,
+    demoMode,
+    branch: { id: current?.id || MAIN_BRANCH, name: current?.name || 'Main branch' },
+    // The owner can move between restaurants; everyone else has just their own.
+    branches: user.role === 'owner' ? all.map(branch => ({ id: branch.id, name: branch.name })) : [],
+  })
+})
+
+/** The owner moves to another restaurant: every screen then shows that branch's menu, orders and money. */
+authRouter.post('/branch', (req, res, next) => {
+  const user = req.session.user
+  if (!user) {
+    res.status(401).json({ error: 'Please sign in.' })
+    return
+  }
+  if (user.role !== 'owner') {
+    res.status(403).json({ error: 'Only the owner can switch between branches.' })
+    return
+  }
+  const wanted = (req.body as { branch?: unknown } | undefined)?.branch
+  const branch = typeof wanted === 'string' ? getBranch(staffDatabase(), wanted) : undefined
+  if (!branch?.active) {
+    res.status(404).json({ error: 'That branch does not exist or is closed.' })
+    return
+  }
+  user.branch = branch.id
+  req.session.save(error => (error ? next(error) : res.json({ user, branch: { id: branch.id, name: branch.name } })))
 })
 
 authRouter.get('/admin/summary', (req, res) => {

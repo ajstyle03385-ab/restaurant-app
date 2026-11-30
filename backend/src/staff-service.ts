@@ -23,6 +23,8 @@ export type StaffLogin = {
   employeeId: string
   /** A kitchen display (a tablet on the wall), managed in Admin → Kitchen Screens, not a person. */
   screen: boolean
+  /** The restaurant this login works in. The owner's is only where they start: an owner can switch branch. */
+  branch: string
   createdAt: string
   createdBy: string
   lastLoginAt: string
@@ -49,6 +51,7 @@ export function migrateStaff(db: DatabaseSync) {
   )`)
   const columns = (db.prepare('PRAGMA table_info(staff_logins)').all() as { name: string }[]).map(column => column.name)
   if (!columns.includes('kind')) db.exec("ALTER TABLE staff_logins ADD COLUMN kind TEXT NOT NULL DEFAULT 'person'")
+  if (!columns.includes('branch')) db.exec("ALTER TABLE staff_logins ADD COLUMN branch TEXT NOT NULL DEFAULT 'main'")
 }
 
 type Row = Record<string, unknown>
@@ -60,11 +63,12 @@ const toLogin = (row: Row): StaffLogin => ({
   active: Number(row.active) === 1,
   employeeId: String(row.employee_id || ''),
   screen: row.kind === 'screen',
+  branch: String(row.branch || 'main'),
   createdAt: String(row.created_at),
   createdBy: String(row.created_by || ''),
   lastLoginAt: String(row.last_login_at || ''),
 })
-const COLUMNS = 'id, username, name, role, active, employee_id, kind, created_at, created_by, last_login_at'
+const COLUMNS = 'id, username, name, role, active, employee_id, kind, branch, created_at, created_by, last_login_at'
 
 export function listLogins(db: DatabaseSync): StaffLogin[] {
   return (db.prepare(`SELECT ${COLUMNS} FROM staff_logins ORDER BY active DESC, name COLLATE NOCASE`).all() as Row[]).map(toLogin)
@@ -89,9 +93,9 @@ export function recordSignIn(db: DatabaseSync, id: string) {
  * Checked on every request of a signed-in staff login, so blocking someone or changing their role
  * takes effect at once instead of when their session runs out. Undefined = not one of these logins.
  */
-export function sessionState(db: DatabaseSync, id: string): { active: boolean; role: Role; name: string } | undefined {
-  const row = db.prepare('SELECT active, role, name FROM staff_logins WHERE id = ?').get(id) as Row | undefined
-  return row ? { active: Number(row.active) === 1, role: String(row.role) as Role, name: String(row.name) } : undefined
+export function sessionState(db: DatabaseSync, id: string): { active: boolean; role: Role; name: string; branch: string } | undefined {
+  const row = db.prepare('SELECT active, role, name, branch FROM staff_logins WHERE id = ?').get(id) as Row | undefined
+  return row ? { active: Number(row.active) === 1, role: String(row.role) as Role, name: String(row.name), branch: String(row.branch || 'main') } : undefined
 }
 
 /** Shorter passwords are accepted for floor staff; the people who can see money and settings need longer ones. */
@@ -115,11 +119,15 @@ const createSchema = z.object({
   role: z.enum(ROLES),
   employeeId: z.string().trim().max(80).default(''),
   screen: z.boolean().default(false),
+  /** The route fills this in with the branch the owner is working in. */
+  branch: z.string().trim().max(40).default('main'),
 })
 const updateSchema = z.object({
   name: nameSchema.optional(),
   role: z.enum(MANAGED_ROLES, { message: 'Choose a valid role.' }).optional(),
   active: z.boolean().optional(),
+  /** Move the login to another restaurant. The route checks that the branch exists. */
+  branch: z.string().trim().max(40).optional(),
 })
 
 function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, input: unknown): T {
@@ -141,7 +149,8 @@ export function checkNewLogin(db: DatabaseSync, actor: Actor, input: unknown, op
   if (db.prepare('SELECT 1 FROM staff_logins WHERE username = ?').get(data.username)) {
     throw new StaffError(409, `The username "${data.username}" is already taken.`)
   }
-  if (data.employeeId && db.prepare('SELECT 1 FROM staff_logins WHERE employee_id = ?').get(data.employeeId)) {
+  // Employee ids are per branch, so the same id in another branch is another person.
+  if (data.employeeId && db.prepare('SELECT 1 FROM staff_logins WHERE employee_id = ? AND branch = ?').get(data.employeeId, data.branch)) {
     throw new StaffError(409, 'This employee already has a login. Reset its password or unblock it instead.')
   }
   return data
@@ -151,8 +160,8 @@ export function createLogin(db: DatabaseSync, actor: Actor, input: unknown, pass
   const data = checkNewLogin(db, actor, input, options)
   const id = randomUUID()
   db.prepare(
-    'INSERT INTO staff_logins (id, username, name, password_hash, role, active, employee_id, kind, created_at, created_by) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)'
-  ).run(id, data.username, data.name, passwordHash, data.role, data.employeeId, data.screen ? 'screen' : 'person', new Date().toISOString(), actor.name)
+    'INSERT INTO staff_logins (id, username, name, password_hash, role, active, employee_id, kind, branch, created_at, created_by) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)'
+  ).run(id, data.username, data.name, passwordHash, data.role, data.employeeId, data.screen ? 'screen' : 'person', data.branch, new Date().toISOString(), actor.name)
   return getLogin(db, id)!
 }
 
@@ -169,10 +178,11 @@ export function updateLogin(db: DatabaseSync, actor: Actor, id: string, input: u
   const login = editable(db, actor, id)
   const data = parse(updateSchema, input)
   if (login.screen && data.role && data.role !== 'kitchen') throw new StaffError(400, 'A kitchen screen login always has the kitchen role.')
-  db.prepare('UPDATE staff_logins SET name = ?, role = ?, active = ? WHERE id = ?').run(
+  db.prepare('UPDATE staff_logins SET name = ?, role = ?, active = ?, branch = ? WHERE id = ?').run(
     data.name ?? login.name,
     data.role ?? login.role,
     (data.active ?? login.active) ? 1 : 0,
+    data.branch || login.branch,
     id
   )
   return getLogin(db, id)!
@@ -193,8 +203,8 @@ export function roleForPassword(db: DatabaseSync, actor: Actor, id: string): Rol
  * Keeps logins in step with the employee list: a person marked as left can no longer sign in,
  * and a corrected name shows on their orders. Returns true when a login was blocked.
  */
-export function syncEmployee(db: DatabaseSync, employee: { id: string; name: string; active: boolean }): boolean {
-  const row = db.prepare('SELECT id, active FROM staff_logins WHERE employee_id = ?').get(employee.id) as Row | undefined
+export function syncEmployee(db: DatabaseSync, employee: { id: string; name: string; active: boolean }, branch = 'main'): boolean {
+  const row = db.prepare('SELECT id, active FROM staff_logins WHERE employee_id = ? AND branch = ?').get(employee.id, branch) as Row | undefined
   if (!row) return false
   db.prepare('UPDATE staff_logins SET name = ? WHERE id = ?').run(employee.name, String(row.id))
   if (employee.active || Number(row.active) !== 1) return false

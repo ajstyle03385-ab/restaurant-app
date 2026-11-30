@@ -39,26 +39,32 @@ import {
 } from './hr-service.js'
 import { staffDatabase } from './staff-store.js'
 import { syncEmployee } from './staff-service.js'
+import { MAIN_BRANCH, branchPath, listBranches } from './branches.js'
 
-let db: DatabaseSync | undefined
-function database() {
+// Each branch has its own staff register, attendance and payroll.
+const handles = new Map<string, DatabaseSync>()
+function database(branch: string) {
+  let db = handles.get(branch)
   if (!db) {
-    const path = resolve(process.env.HR_DATABASE_PATH || 'data/hr.sqlite')
+    const path = branchPath(branch, 'HR_DATABASE_PATH', 'hr.sqlite')
     mkdirSync(dirname(path), { recursive: true })
     db = new DatabaseSync(path)
     db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;')
     migrateHr(db)
+    handles.set(branch, db)
   }
   return db
 }
 export function closeHrDatabase() {
-  db?.close()
-  db = undefined
+  for (const db of handles.values()) db.close()
+  handles.clear()
 }
+/** The restaurant the signed-in person is working in. */
+const branchOf = (req: Request) => req.session.user?.branch || MAIN_BRANCH
 
 /** Just enough of an employee to give them a staff login (no pay or personal details). */
-export function employeeBrief(id: string): { id: string; name: string; active: boolean } | undefined {
-  const employee = getEmployees(database()).find(item => item.id === id)
+export function employeeBrief(id: string, branch: string = MAIN_BRANCH): { id: string; name: string; active: boolean } | undefined {
+  const employee = getEmployees(database(branch)).find(item => item.id === id)
   return employee ? { id: employee.id, name: employee.name, active: employee.active } : undefined
 }
 
@@ -97,7 +103,7 @@ hrRouter.use('/hr', (req, res, next) => {
 
 hrRouter.get('/hr/bootstrap', (req, res) => {
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const actor = actorOf(req)
     const settings = getSettings(store)
     res.json({
@@ -122,7 +128,7 @@ hrRouter.get('/hr/attendance', (req, res) => {
     const to = text(req.query.to)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw new HrError(400, 'Choose valid dates.')
     if ((Date.parse(to) - Date.parse(from)) / 86400000 > 62) throw new HrError(400, 'Choose at most two months at a time.')
-    res.json(attendance(database(), from, to))
+    res.json(attendance(database(branchOf(req)), from, to))
   } catch (error) {
     fail(res, error)
   }
@@ -133,7 +139,7 @@ hrRouter.get('/hr/payroll', (req, res) => {
     const actor = actorOf(req)
     if (!canSeePay(actor)) throw new HrError(403, 'Payroll is for the owner only.')
     const month = text(req.query.month)
-    const store = database()
+    const store = database(branchOf(req))
     const saved = getPayrolls(store).find(p => p.month === month)
     res.json(saved ? { month, status: saved.status, lines: saved.lines, finalizedAt: saved.finalizedAt, paidAt: saved.paidAt } : { month, status: 'draft', lines: computePayroll(store, month) })
   } catch (error) {
@@ -175,12 +181,12 @@ hrRouter.post(['/hr/:kind', '/hr/:kind/:id', '/hr/:kind/:id/:action'], express.j
     return
   }
   try {
-    const store = database()
+    const store = database(branchOf(req))
     const result = transaction(store, () => handler(store, actorOf(req), req))
     if (handler === actions.employees) {
       // Someone marked as left can no longer sign in; a corrected name follows to their login.
       try {
-        syncEmployee(staffDatabase(), result as Employee)
+        syncEmployee(staffDatabase(), result as Employee, branchOf(req))
       } catch (error) {
         console.error('Could not update the staff login for an employee', error)
       }
@@ -203,13 +209,26 @@ export const iclockRouter = Router()
 iclockRouter.use(express.text({ type: () => true, limit: '5mb' }))
 
 const sn = (req: Request) => text(req.query.SN).trim().slice(0, 40)
+
+/**
+ * A machine only knows the server's address, not which restaurant it hangs in. So: once a branch has approved
+ * a serial number, that machine belongs to that branch. Until then it is shown as "new" in every open branch,
+ * and the branch whose manager approves it gets it.
+ */
+function deviceStores(serial: string): { store: DatabaseSync; approved: boolean }[] {
+  const branches = listBranches(staffDatabase()).filter(branch => branch.active)
+  const owners = branches.filter(branch => getDevices(database(branch.id)).some(device => device.sn === serial && device.approved))
+  if (owners.length) return [{ store: database(owners[0].id), approved: true }]
+  return branches.map(branch => ({ store: database(branch.id), approved: false }))
+}
+const seeEverywhere = (serial: string) => deviceStores(serial).map(target => ({ ...target, device: seeDevice(target.store, serial) }))
 const plain = (res: Response, body: string) => res.type('text/plain').send(body)
 
 iclockRouter.get('/cdata', (req, res) => {
   const serial = sn(req)
   if (!serial) return plain(res, 'ERROR: SN required')
   try {
-    seeDevice(database(), serial)
+    seeEverywhere(serial)
   } catch {
     return plain(res, 'ERROR')
   }
@@ -235,8 +254,7 @@ iclockRouter.post('/cdata', (req, res) => {
   const serial = sn(req)
   if (!serial) return plain(res, 'ERROR: SN required')
   try {
-    const store = database()
-    const device = seeDevice(store, serial)
+    const [{ store, device }] = seeEverywhere(serial)
     const table = text(req.query.table).toUpperCase()
     const body = typeof req.body === 'string' ? req.body : ''
     // Only attendance from approved devices is kept; other tables (user info, logs) are acknowledged and ignored.
@@ -254,7 +272,7 @@ iclockRouter.post('/cdata', (req, res) => {
 iclockRouter.get('/getrequest', (req, res) => {
   if (sn(req)) {
     try {
-      seeDevice(database(), sn(req))
+      seeEverywhere(sn(req))
     } catch {
       // ignore
     }

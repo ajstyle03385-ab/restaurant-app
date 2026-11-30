@@ -1,7 +1,4 @@
-import { Router } from 'express'
-import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync } from 'node:fs'
-import { resolve, dirname } from 'node:path'
+import { Router, type Request } from 'express'
 import {
   createOrder,
   advanceOrder,
@@ -11,107 +8,107 @@ import {
   requestOrderBill,
   addItemsToOrder,
   payOrder,
+  refundPayment,
+  cashMovement,
   setAvailability,
-  recordCash,
-  foldCashRemovals,
-  cashInHandCents,
   ServiceError,
   type Availability,
   type State,
   type StationChange,
 } from './order-service.js'
-import { broadcastEvent } from './realtime.js'
+import {
+  LIVE_DAYS,
+  addCashMovement,
+  cashInHandCents,
+  cashMovementById,
+  closeShift,
+  currentShift,
+  listCashMovements,
+  listShifts,
+  loadState,
+  openOrderCount,
+  orderDatabase,
+  periodTotals,
+  stateVersion,
+  withState,
+} from './order-store.js'
+import { MAIN_BRANCH } from './branches.js'
+import { broadcastEvent, type RealtimePayload } from './realtime.js'
 import { notifyAdmins } from './store.js'
 
 const where = (o: { name: string; reason?: string }) => o.name + (o.reason ? ` (${o.reason})` : '')
 
-function announceSoldOut(soldOut: Availability[]) {
+/** The restaurant the signed-in person is working in. */
+const branchOf = (req: Request) => req.session.user?.branch || MAIN_BRANCH
+const database = (req: Request) => orderDatabase(branchOf(req))
+/** Tells the screens of one branch that something happened. */
+const tell = (req: Request, event: Omit<RealtimePayload, 'timestamp' | 'branch'>) => broadcastEvent({ ...event, branch: branchOf(req) })
+
+function announceSoldOut(req: Request, soldOut: Availability[]) {
   for (const entry of soldOut) {
-    broadcastEvent({
+    tell(req, {
       type: 'menu:availability',
       status: 'out',
       itemId: entry.itemId,
       message: `${entry.name} is now FINISHED — the last limited portions were just ordered. Do not take more orders.`,
     })
-    void notifyAdmins(`${entry.name} is finished: the last limited portions were sold.`)
+    void notifyAdmins(`${entry.name} is finished: the last limited portions were sold.`, branchOf(req))
   }
 }
 
 export const ordersRouter = Router()
-let db: DatabaseSync | undefined
 
-function database() {
-  if (!db) {
-    const path = resolve(process.env.ORDER_DATABASE_PATH || 'data/orders.sqlite')
-    mkdirSync(dirname(path), { recursive: true })
-    db = new DatabaseSync(path)
-    db.exec(
-      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS service_state (id INTEGER PRIMARY KEY, data TEXT NOT NULL); INSERT OR IGNORE INTO service_state VALUES (1, '{\"orders\":[],\"payments\":[]}')"
-    )
+ordersRouter.use(['/orders', '/workspace', '/menu/availability', '/cash', '/shift'], (req, res, next) => {
+  if (!req.session?.user) {
+    res.status(401).json({ error: 'Please sign in.' })
+    return
   }
-  return db
-}
+  next()
+})
 
-ordersRouter.use(
-  [
-    '/orders',
-    '/orders/:id/advance',
-    '/orders/:id/toggle-item',
-    '/orders/:id/call-waiter',
-    '/orders/:id/cancel',
-    '/orders/:id/request-bill',
-    '/orders/:id/add-items',
-    '/orders/:id/pay',
-    '/workspace',
-    '/menu/availability',
-    '/cash',
-  ],
-  (req, res, next) => {
-    if (!req.session?.user) {
-      res.status(401).json({ error: 'Please sign in.' })
+const fail = (res: import('express').Response, error: unknown, fallback: string) =>
+  res.status(error instanceof ServiceError ? error.status : 400).json({ error: error instanceof ServiceError ? error.message : fallback })
+
+/** People who settle bills and read reports may look back further than the live window. */
+const canSeeHistory = (role?: string) => role === 'owner' || role === 'manager' || role === 'cashier'
+
+/**
+ * Orders for a screen: everything still open plus the last LIVE_DAYS days, or the last `days` days for
+ * owner, manager and cashier. With `v` (the version the screen already has) the answer is just
+ * "unchanged" when nothing was saved since, so the frequent refresh costs almost nothing.
+ */
+ordersRouter.get('/orders', (req, res) => {
+  try {
+    const db = database(req)
+    const version = stateVersion(db)
+    const days = canSeeHistory(req.session.user?.role) ? Math.min(400, Math.max(0, Math.floor(Number(req.query.days) || 0))) : 0
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.query.v !== undefined && Number(req.query.v) === version) {
+      res.json({ unchanged: true, version })
       return
     }
-    next()
-  }
-)
-
-ordersRouter.get('/orders', (_req, res) => {
-  try {
-    const row = database().prepare('SELECT data FROM service_state WHERE id=1').get()!
-    const state: State = JSON.parse(String(row.data))
-    // The cash drawer is for the owner only (see /cash).
-    delete state.cash
-    delete state.cashRemovedCents
-    delete state.cashRemoveIds
-    res.json(state)
+    const since = new Date(Date.now() - Math.max(days, LIVE_DAYS) * 86_400_000).toISOString()
+    const { state } = loadState(db, { since })
+    res.json({ ...state, version, branch: branchOf(req) })
   } catch {
     res.status(503).json({ error: 'Order storage unavailable.' })
   }
 })
 
-// The cash drawer and its removals are private to the owner: managers and other roles never see them.
-const canSeeCash = (role?: string) => role === 'owner'
+// ---------------------------------------------------------------- cash drawer and shifts
+
+/** The drawer is the business of the people who answer for the money. */
+const canSeeCash = (role?: string) => role === 'owner' || role === 'manager'
 
 ordersRouter.get('/cash', (req, res) => {
   if (!canSeeCash(req.session.user?.role)) {
-    res.status(403).json({ error: 'Owner access required.' })
+    res.status(403).json({ error: 'Owner or manager access required.' })
     return
   }
   try {
-    const store = database()
-    store.exec('BEGIN IMMEDIATE')
-    let state: State
-    try {
-      state = JSON.parse(String(store.prepare('SELECT data FROM service_state WHERE id=1').get()!.data))
-      // Removal entries saved by the earlier version are folded into the total and deleted here.
-      if (foldCashRemovals(state)) store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-      store.exec('COMMIT')
-    } catch (error) {
-      store.exec('ROLLBACK')
-      throw error
-    }
+    const db = database(req)
     res.setHeader('Cache-Control', 'no-store')
-    res.json({ movements: state.cash || [], cashInHandCents: cashInHandCents(state) })
+    res.json({ movements: listCashMovements(db), cashInHandCents: cashInHandCents(db) })
   } catch {
     res.status(503).json({ error: 'Cash book unavailable.' })
   }
@@ -119,27 +116,69 @@ ordersRouter.get('/cash', (req, res) => {
 
 ordersRouter.post('/cash', (req, res) => {
   const actor = req.session.user!
-  const store = database()
-  store.exec('BEGIN IMMEDIATE')
+  const db = database(req)
+  db.exec('BEGIN IMMEDIATE')
   try {
-    const state: State = JSON.parse(String(store.prepare('SELECT data FROM service_state WHERE id=1').get()!.data))
-    recordCash(state, req.body, actor)
-    store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-    store.exec('COMMIT')
-    // No notification and no saved entry for removals; only the drawer balance changes.
-    res.json({ movements: state.cash || [], cashInHandCents: cashInHandCents(state) })
-  } catch (error) {
-    store.exec('ROLLBACK')
-    res.status(error instanceof ServiceError ? error.status : 400).json({
-      error: error instanceof ServiceError ? error.message : 'Invalid cash entry.',
+    // A request sent twice (weak network) must not move the cash twice.
+    const id = typeof req.body?.id === 'string' ? req.body.id : ''
+    const movement = cashMovementById(db, id) || cashMovement(req.body, actor, cashInHandCents(db))
+    addCashMovement(db, movement)
+    db.exec('COMMIT')
+    tell(req, {
+      type: 'cash:updated',
+      audience: ['owner', 'manager'],
+      actorName: actor.name,
+      actorRole: actor.role,
+      message: `${actor.name} ${movement.type === 'add' ? 'added cash to' : 'took cash from'} the drawer: ${movement.reason}`,
     })
+    res.json({ movement, movements: listCashMovements(db), cashInHandCents: cashInHandCents(db) })
+  } catch (error) {
+    db.exec('ROLLBACK')
+    fail(res, error, 'Invalid cash entry.')
   }
 })
 
-ordersRouter.get('/menu/availability', (_req, res) => {
+/** The running shift for whoever is at the counter; closed shifts for owner and manager. */
+ordersRouter.get('/shift', (req, res) => {
+  const role = req.session.user?.role
+  if (!canSeeHistory(role)) {
+    res.status(403).json({ error: 'Cashier, manager or owner access required.' })
+    return
+  }
   try {
-    const row = database().prepare('SELECT data FROM service_state WHERE id=1').get()!
-    const state: State = JSON.parse(String(row.data))
+    const db = database(req)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ current: currentShift(db), shifts: listShifts(db, canSeeCash(role) ? 60 : 3) })
+  } catch {
+    res.status(503).json({ error: 'Shift records unavailable.' })
+  }
+})
+
+ordersRouter.post('/shift/close', (req, res) => {
+  const actor = req.session.user!
+  try {
+    const db = database(req)
+    const shift = closeShift(db, req.body, actor)
+    tell(req, {
+      type: 'cash:updated',
+      audience: ['owner', 'manager'],
+      actorName: actor.name,
+      actorRole: actor.role,
+      message:
+        `Shift closed by ${actor.name}` +
+        (shift.differenceCents === 0 ? ': cash matches.' : `: cash ${shift.differenceCents > 0 ? 'over' : 'SHORT'} by ${(Math.abs(shift.differenceCents) / 100).toFixed(2)}.`),
+    })
+    res.json({ shift, current: currentShift(db) })
+  } catch (error) {
+    fail(res, error, 'The shift could not be closed.')
+  }
+})
+
+// ---------------------------------------------------------------- dish availability
+
+ordersRouter.get('/menu/availability', (req, res) => {
+  try {
+    const { state } = loadState(database(req), { since: '9999' })
     res.setHeader('Cache-Control', 'no-store')
     res.json({ availability: Object.values(state.availability || {}) })
   } catch {
@@ -149,70 +188,83 @@ ordersRouter.get('/menu/availability', (_req, res) => {
 
 ordersRouter.post('/menu/availability', (req, res) => {
   const actor = req.session.user!
-  const store = database()
-  store.exec('BEGIN IMMEDIATE')
   try {
-    const state: State = JSON.parse(String(store.prepare('SELECT data FROM service_state WHERE id=1').get()!.data))
-    const { entry, name } = setAvailability(state, req.body, actor)
-    store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-    store.exec('COMMIT')
+    const { entry, name, all } = withState(database(req), { since: '9999' }, state => ({
+      ...setAvailability(state, req.body, actor),
+      all: Object.values(state.availability || {}),
+    }))
     const by = `${actor.name} (${actor.role})`
     const message = !entry
       ? `${name} is AVAILABLE again — orders can be taken. Updated by ${by}`
       : entry.status === 'out'
       ? `${where(entry)} is FINISHED — do not take orders. Marked by ${by}`
       : `${where(entry)} is running LOW${entry.portions ? ` — only ${entry.portions} left` : ''}. Marked by ${by}`
-    broadcastEvent({ type: 'menu:availability', status: entry?.status || 'available', itemId: entry?.itemId, actorName: actor.name, actorRole: actor.role, message })
-    if (entry?.status === 'out') void notifyAdmins(`${where(entry)} is finished, marked by ${by}. Waiters can not take orders for it until it is marked available.`)
-    res.json({ availability: Object.values(state.availability || {}) })
+    tell(req, { type: 'menu:availability', status: entry?.status || 'available', itemId: entry?.itemId, actorName: actor.name, actorRole: actor.role, message })
+    if (entry?.status === 'out') {
+      void notifyAdmins(`${where(entry)} is finished, marked by ${by}. Waiters can not take orders for it until it is marked available.`, branchOf(req))
+    }
+    res.json({ availability: all })
   } catch (error) {
-    store.exec('ROLLBACK')
-    res.status(error instanceof ServiceError ? error.status : 400).json({
-      error: error instanceof ServiceError ? error.message : 'Invalid availability update.',
-    })
+    fail(res, error, 'Invalid availability update.')
   }
 })
 
-ordersRouter.get('/workspace', (_req, res) => {
+// ---------------------------------------------------------------- menu, tables and settings (the "workspace")
+
+ordersRouter.get('/workspace', (req, res) => {
   try {
-    const row = database().prepare('SELECT data FROM service_state WHERE id=1').get()!
-    const state: State = JSON.parse(String(row.data))
+    const { state } = loadState(database(req), { since: '9999' })
     res.json({ workspace: state.workspace || null })
   } catch {
     res.status(503).json({ error: 'Workspace storage unavailable.' })
   }
 })
 
+/** Lists floor staff keep up to date themselves: guests and their bookings. Everything else is the admin's. */
+const STAFF_RECORDS = ['customers', 'reservations']
+type Workspace = { records?: Record<string, unknown>; [key: string]: unknown }
+
 ordersRouter.post('/workspace', (req, res) => {
-  const actor = req.session?.user
-  if (!actor || !['owner', 'manager', 'waiter', 'cashier'].includes(actor.role)) {
+  const actor = req.session.user!
+  if (!['owner', 'manager', 'waiter', 'cashier'].includes(actor.role)) {
     res.status(403).json({ error: 'Staff access required to update shared workspace.' })
     return
   }
-  const store = database()
-  store.exec('BEGIN IMMEDIATE')
   try {
-    const state: State = JSON.parse(String(store.prepare('SELECT data FROM service_state WHERE id=1').get()!.data))
-    if (!req.body || typeof req.body !== 'object') {
-      throw new ServiceError(400, 'Invalid workspace data.')
-    }
-    state.workspace = req.body as Record<string, unknown>
-    store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-    store.exec('COMMIT')
-    broadcastEvent({
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw new ServiceError(400, 'Invalid workspace data.')
+    const sent = req.body as Workspace
+    const admin = actor.role === 'owner' || actor.role === 'manager'
+    const workspace = withState(database(req), { since: '9999' }, state => {
+      const stored = state.workspace as Workspace | undefined
+      if (admin || !stored) {
+        state.workspace = sent
+      } else {
+        // A waiter or cashier can add a guest or a booking, but never touch the menu, prices, tables,
+        // taxes or settings: those are kept exactly as the owner or manager saved them.
+        const records = { ...(stored.records || {}) }
+        for (const key of STAFF_RECORDS) {
+          if (sent.records && key in sent.records) records[key] = sent.records[key]
+        }
+        state.workspace = { ...stored, records }
+      }
+      return state.workspace
+    })
+    tell(req, {
       type: 'workspace:updated',
       actorName: actor.name,
       actorRole: actor.role,
-      message: `${actor.name} updated restaurant menu/tables/workspace`,
+      message: admin ? `${actor.name} updated the menu, tables or settings` : undefined,
     })
-    res.json({ workspace: state.workspace })
+    res.json({ workspace })
   } catch (error) {
-    store.exec('ROLLBACK')
-    res.status(error instanceof ServiceError ? error.status : 400).json({
-      error: error instanceof ServiceError ? error.message : 'Invalid workspace data.',
-    })
+    fail(res, error, 'Invalid workspace data.')
   }
 })
+
+// ---------------------------------------------------------------- orders
+
+const placeOf = (order: { mode: string; table: string; id: string }) =>
+  `${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()})`
 
 ordersRouter.post(
   [
@@ -224,30 +276,29 @@ ordersRouter.post(
     '/orders/:id/request-bill',
     '/orders/:id/add-items',
     '/orders/:id/pay',
+    '/orders/:id/refund',
   ],
   (req, res) => {
-    const store = database()
-    store.exec('BEGIN IMMEDIATE')
     try {
-      const state: State = JSON.parse(String(store.prepare('SELECT data FROM service_state WHERE id=1').get()!.data))
+      const db = database(req)
       const actor = req.session.user!
       const id = String(req.params.id || '')
-      let result: unknown
+      // The order being worked on is always loaded, however old it is (a refund next month, a retried send).
+      const target = id || (typeof req.body?.id === 'string' ? req.body.id : '')
+      const run = <T>(work: (state: State) => T) => withState(db, { ids: [target] }, work)
+      const actorInfo = { actorName: actor.name, actorRole: actor.role }
 
       if (req.path.endsWith('/advance')) {
         const changes: StationChange[] = []
-        const order = advanceOrder(state, id, req.body, actor, changes)
-        result = order
-        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-        store.exec('COMMIT')
-        const place = `${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()})`
+        const order = run(state => advanceOrder(state, id, req.body, actor, changes))
+        const place = placeOf(order)
         const tickets = Object.values(order.stations || {})
         // With one kitchen the wording stays as before; with several stations each one is named.
         const who = tickets.length > 1 ? changes.map(change => change.name).join(' + ') : 'Kitchen'
         const waiting = tickets.filter(ticket => ticket.status !== 'Ready').map(ticket => ticket.name)
         const change = changes[0]
         const serveNow = changes.some(item => item.serveNow)
-        broadcastEvent({
+        tell(req, {
           type: 'order:advanced',
           orderId: order.id,
           table: order.table,
@@ -255,8 +306,7 @@ ordersRouter.post(
           stations: changes.map(item => item.station),
           stationStatus: change?.status,
           serveNow: change?.status === 'Ready' && serveNow,
-          actorName: actor.name,
-          actorRole: actor.role,
+          ...actorInfo,
           message:
             order.status === 'Completed'
               ? `Order served at ${place}`
@@ -268,26 +318,14 @@ ordersRouter.post(
               ? `${who} READY for ${place}${serveNow ? ' — serve now' : waiting.length ? ' — waiting for ' + waiting.join(', ') : ''}`
               : `${who} started preparing ${place}`,
         })
+        res.json(order)
       } else if (req.path.endsWith('/toggle-item')) {
-        const order = toggleOrderItemReady(state, id, req.body, actor)
-        result = order
-        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-        store.exec('COMMIT')
-        broadcastEvent({
-          type: 'order:item-toggled',
-          orderId: order.id,
-          table: order.table,
-          status: order.status,
-          actorName: actor.name,
-          actorRole: actor.role,
-        })
+        const order = run(state => toggleOrderItemReady(state, id, req.body, actor))
+        tell(req, { type: 'order:item-toggled', orderId: order.id, table: order.table, status: order.status, ...actorInfo })
+        res.json(order)
       } else if (req.path.endsWith('/call-waiter')) {
-        const { order, line } = callWaiterForItem(state, id, req.body, actor)
-        result = order
-        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-        store.exec('COMMIT')
-        const place = `${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()})`
-        broadcastEvent({
+        const { order, line } = run(state => callWaiterForItem(state, id, req.body, actor))
+        tell(req, {
           type: 'order:waiter-called',
           // The waiter must act; owner and manager see it too so a missed call is noticed.
           audience: ['waiter', 'owner', 'manager'],
@@ -295,96 +333,103 @@ ordersRouter.post(
           itemId: line.id,
           table: order.table,
           status: order.status,
-          actorName: actor.name,
-          actorRole: actor.role,
-          message: `PICK UP NOW: ${line.qty}× ${line.name} for ${place}${order.waiterName ? ' — ' + order.waiterName : ''}`,
+          ...actorInfo,
+          message: `PICK UP NOW: ${line.qty}× ${line.name} for ${placeOf(order)}${order.waiterName ? ' — ' + order.waiterName : ''}`,
         })
+        res.json(order)
       } else if (req.path.endsWith('/cancel')) {
-        const record = cancelOrder(state, id, req.body, actor)
-        result = record
-        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-        store.exec('COMMIT')
+        const record = run(state => cancelOrder(state, id, req.body, actor))
         const order = record.order
-        broadcastEvent({
+        tell(req, {
           type: 'order:cancelled',
           orderId: order.id,
           table: order.table,
           status: record.stage,
           stations: Object.keys(order.stations || {}),
-          actorName: actor.name,
-          actorRole: actor.role,
-          message: `CANCELLED: ${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()}) by ${actor.name} — ${record.reason}. Stop cooking it.`,
+          ...actorInfo,
+          message: `CANCELLED: ${placeOf(order)} by ${actor.name} — ${record.reason}. Stop cooking it.`,
         })
+        res.json(record)
       } else if (req.path.endsWith('/request-bill')) {
-        const order = requestOrderBill(state, id, req.body, actor)
-        result = order
-        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-        store.exec('COMMIT')
-        broadcastEvent({
+        const order = run(state => requestOrderBill(state, id, req.body, actor))
+        tell(req, {
           type: 'order:bill-requested',
           orderId: order.id,
           table: order.table,
           status: order.status,
-          actorName: actor.name,
-          actorRole: actor.role,
-          message: `Bill requested for ${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()}) by ${actor.name}`,
+          ...actorInfo,
+          message: `Bill requested for ${placeOf(order)} by ${actor.name}`,
         })
+        res.json(order)
       } else if (req.path.endsWith('/add-items')) {
         const soldOut: Availability[] = []
         const touched: string[] = []
-        const order = addItemsToOrder(state, id, req.body, actor, soldOut, touched)
-        result = order
-        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-        store.exec('COMMIT')
-        broadcastEvent({
+        const order = run(state => addItemsToOrder(state, id, req.body, actor, soldOut, touched))
+        tell(req, {
           type: 'order:items-added',
           orderId: order.id,
           table: order.table,
           status: order.status,
           stations: touched,
-          actorName: actor.name,
-          actorRole: actor.role,
-          message: `Additional items sent to kitchen for ${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()})`,
+          ...actorInfo,
+          message: `Additional items sent to kitchen for ${placeOf(order)}`,
         })
-        announceSoldOut(soldOut)
+        announceSoldOut(req, soldOut)
+        res.json(order)
       } else if (req.path.endsWith('/pay')) {
-        const payment = payOrder(state, id, req.body, actor)
-        result = payment
-        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-        store.exec('COMMIT')
-        broadcastEvent({
+        const payment = run(state => payOrder(state, id, req.body, actor))
+        tell(req, {
           type: 'order:paid',
           orderId: payment.orderId,
           table: payment.order.table,
           status: payment.order.status,
-          actorName: actor.name,
-          actorRole: actor.role,
-          message: `Bill paid (${payment.method}) for ${payment.order.mode === 'Dine-in' ? 'Table ' + payment.order.table : 'Takeaway'} (#${payment.orderId.slice(0, 6).toUpperCase()})`,
+          ...actorInfo,
+          message: `Bill paid (${payment.method}) for ${placeOf({ ...payment.order, id: payment.orderId })}`,
         })
+        res.json(payment)
+      } else if (req.path.endsWith('/refund')) {
+        const refund = run(state => refundPayment(state, id, req.body, actor, cashInHandCents(db)))
+        tell(req, {
+          type: 'order:refunded',
+          audience: ['owner', 'manager', 'cashier'],
+          orderId: refund.orderId,
+          ...actorInfo,
+          message: `Refund of ${(refund.amountCents / 100).toFixed(2)} (${refund.method}) on #${refund.orderId.slice(0, 6).toUpperCase()} by ${actor.name}: ${refund.reason}`,
+        })
+        res.json(refund)
       } else {
         const soldOut: Availability[] = []
-        const order = createOrder(state, req.body, actor, soldOut)
-        result = order
-        store.prepare('UPDATE service_state SET data=? WHERE id=1').run(JSON.stringify(state))
-        store.exec('COMMIT')
-        broadcastEvent({
+        const order = run(state => createOrder(state, req.body, actor, soldOut))
+        tell(req, {
           type: 'order:created',
           orderId: order.id,
           table: order.table,
           status: order.status,
           stations: Object.keys(order.stations || {}),
-          actorName: actor.name,
-          actorRole: actor.role,
-          message: `New order sent to kitchen: ${order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'} (#${order.id.slice(0, 6).toUpperCase()}) by ${actor.name}`,
+          ...actorInfo,
+          message: `New order sent to kitchen: ${placeOf(order)} by ${actor.name}`,
         })
-        announceSoldOut(soldOut)
+        announceSoldOut(req, soldOut)
+        res.json(order)
       }
-      res.json(result)
     } catch (error) {
-      store.exec('ROLLBACK')
-      res.status(error instanceof ServiceError ? error.status : 400).json({
-        error: error instanceof ServiceError ? error.message : 'Invalid order or payment data.',
-      })
+      fail(res, error, 'Invalid order or payment data.')
     }
   }
 )
+
+/** One branch's figures for the head-office view: money in since `since`, what is open now, and the drawer. */
+export function branchFigures(branch: string, since: string) {
+  const db = orderDatabase(branch)
+  return { ...periodTotals(db, since), openOrders: openOrderCount(db), cashInHandCents: cashInHandCents(db) }
+}
+
+/** What the head-office view needs to know about a branch besides its money: its clock and its logo. */
+export function branchProfile(branch: string): { timeZone: string; logo: string } {
+  const workspace = loadState(orderDatabase(branch), { since: '9999' }).state.workspace as { settings?: { timeZone?: unknown; logo?: unknown } } | undefined
+  const settings = workspace?.settings
+  return {
+    timeZone: typeof settings?.timeZone === 'string' ? settings.timeZone : 'Asia/Karachi',
+    logo: typeof settings?.logo === 'string' ? settings.logo : '',
+  }
+}

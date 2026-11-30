@@ -40,6 +40,10 @@ This branch is the real product for a company with several restaurants. It diffe
   certificates. Photos and PDFs up to 8 MB, 30 per employee, owner and managers only, kept per branch in
   `hr-documents/` and included in the daily backup. The server accepts a file only if its content really is a
   JPG, PNG, WebP or PDF. Code: backend/src/hr-documents.ts, frontend/src/hr/EmployeeDocuments.tsx.
+- **Waiter performance** (Admin → Team & system → Waiter Performance, owner and managers): per waiter for
+  today / 7 days / 30 days / 3 months: orders, guests, dishes, net sales and share, average bill, serving time
+  (kitchen ready → served), slow serves over 5 minutes, cancelled orders and unpaid value; rank by any of them.
+  Orders punched at the counter are grouped as "Counter / POS". Logic: frontend/src/admin/waiter-performance.ts.
 - **Sign-in page name**: `APP_NAME` on the server (default "Restaurant Manager").
 - **Install on a VPS with HTTPS**: `deploy/` (Docker Compose + Caddy), steps in DEPLOY.md section 6.
 - Attendance machines: a new machine shows as "new" in every open branch; the branch that approves it owns it.

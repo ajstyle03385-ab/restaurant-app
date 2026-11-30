@@ -27,6 +27,7 @@ import {
   UserCheck,
   KeyRound,
   Building2,
+  Trophy,
   Store as StoreIcon,
 } from 'lucide-react'
 import Records from './admin/Records'
@@ -41,6 +42,7 @@ import TaxSettings from './admin/TaxSettings'
 import KitchenScreens from './admin/KitchenScreens'
 import StaffLogins from './admin/StaffLogins'
 import Branches from './admin/Branches'
+import WaiterPerformance from './admin/WaiterPerformance'
 import Restaurants from './admin/Restaurants'
 import { brandsOf } from './admin/brands'
 import LogoPicker from './admin/LogoPicker'
@@ -317,6 +319,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
       items: [
         { id: 'staff', title: 'Employees', icon: Users },
         { id: 'hr', title: 'Attendance & Payroll', icon: UserCheck },
+        { id: 'waiters', title: 'Waiter Performance', icon: Trophy },
         ...(isOwner
           ? [
               { id: 'logins', title: 'Staff Logins', icon: KeyRound },
@@ -669,6 +672,8 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             menu={data.records.menu || []}
             onSaveStations={stations => save({ ...data, settings: { ...data.settings, stations } })}
           />
+        ) : section === 'waiters' ? (
+          <WaiterPerformance orders={orders} />
         ) : section === 'branches' ? (
           <Branches />
         ) : section === 'restaurants' ? (

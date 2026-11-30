@@ -97,6 +97,68 @@ Upar wala tareeqa sirf dikhane ke liye hai. Asli restaurant ke liye yeh farq rak
 Internet band ho to hosted link nahi khulta. Jahan internet ka bharosa na ho wahan `desktop/` wali Windows app
 counter PC par lagayein (README dekhein): woh internet ke baghair chalti hai.
 
+## 6. Hostinger VPS par lagana (asli company ke liye)
+
+Yeh tareeqa `client/multi-branch` wale version ke liye hai: aik link, us ke andar har restaurant (branch) alag.
+`deploy/` folder mein sab tayyar hai: software + HTTPS (Caddy khud certificate le leta hai).
+
+**Pehle se chahiye**
+
+- Hostinger **VPS** (KVM 1 kaafi hai) jis par Ubuntu ho. Aam web hosting par yeh nahi chalta.
+- Aik domain ya subdomain (e.g. `pos.company.com`) jis ka DNS **A record** VPS ke IP par laga ho.
+- VPS ka SSH login (Hostinger hPanel → VPS → SSH access).
+
+**Qadam (VPS ke terminal mein)**
+
+```bash
+# 1. Docker (aik dafa)
+curl -fsSL https://get.docker.com | sh
+
+# 2. Code laayein (private repo: GitHub ka deploy key ya token chahiye hoga)
+git clone -b client/multi-branch https://github.com/ajstyle03385-ab/restaurant-app.git
+cd restaurant-app/deploy
+
+# 3. Settings
+cp .env.example .env
+nano .env        # DOMAIN, SESSION_SECRET (openssl rand -hex 32), STAFF_USERNAME, STAFF_NAME, STAFF_PASSWORD
+
+# 4. Chalayein
+docker compose up -d --build
+docker compose logs -f app     # "First owner account created" nazar aana chahiye
+```
+
+5. Browser mein `https://<DOMAIN>` kholein, owner se sign in karein.
+6. `.env` se `STAFF_PASSWORD` wali line hata dein, phir `docker compose up -d`.
+7. **Admin → Branches** mein dono restaurants banayein. Har branch mein ja kar (upar wali patti ka select)
+   us ka menu, tables, logo (Settings & Backup) aur staff logins banayein.
+
+**Naya version lagana**
+
+```bash
+cd restaurant-app && git pull && cd deploy && docker compose up -d --build
+```
+
+Data `deploy/data` mein hai aur update se nahi jata.
+
+**Backup**
+
+- Software roz khud `deploy/data/backups/<tareekh>/` mein har branch ka poora backup rakhta hai (14 din).
+- Yeh sirf file kharab hone ya ghalti se bachata hai. **Server hi chala jaye** to is se bachne ke liye
+  `deploy/data/backups` ko roz kisi aur jagah copy karein (Hostinger ka VPS snapshot on kar dein, ya `rclone`/`scp`).
+- Wapas lana: `docker compose down`, `data/backups/<tareekh>/` ki files `data/` mein copy, `docker compose up -d`.
+
+**Owner password bhool jaye**
+
+```bash
+docker compose exec -e STAFF_USERNAME=owner -e STAFF_PASSWORD='naya lamba password' app node dist/reset-password.js
+```
+
+**Attendance machine (ZKTeco)**: Cloud Server address = `<DOMAIN>`, port `80` (http) ya `443` (https, agar machine
+karti ho). Nayi machine har branch ke HR → Devices mein "new" dikhti hai; jis branch ka manager approve kare, usi ki ho jati hai.
+
+**Chrome notifications**: HTTPS par chalti hain. Har tablet par aik dafa upar ghanti (bell) → "Turn on
+notifications on this device" dabayein aur Chrome ka "Allow" dein.
+
 ## Yaad rakhein
 
 - Yeh **demo** mode hai: jis ke paas link aur code hai woh Admin bhi khol sakta hai. Is mein asli restaurant

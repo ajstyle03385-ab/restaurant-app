@@ -15,3 +15,6 @@ live-site/
 live-site/node_modules/
 live-site/.wrangler/
 live-site/.sites-runtime/
+
+# VPS install: the real restaurant data and its secrets stay on the server.
+deploy/data/

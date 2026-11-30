@@ -5,6 +5,7 @@ import { closeStoreDatabase } from './store.js'
 import { closeHrDatabase } from './hr.js'
 import { attachSocketServer, closeSocketServer } from './realtime.js'
 import { createFirstOwner, ownerExists } from './first-owner.js'
+import { startBackups, stopBackups } from './backup.js'
 import { z } from 'zod'
 
 const env = z.object({ PORT: z.coerce.number().int().min(1).max(65535).default(3001), HOST: z.string().default('127.0.0.1') }).parse(process.env)
@@ -31,11 +32,14 @@ if (firstOwner.success && !process.env.DATABASE_URL && process.env.HOSTED_DEMO !
 }
 const server = app.listen(env.PORT, env.HOST, () => console.log('Restaurant API & Realtime Hub: http://' + env.HOST + ':' + env.PORT))
 attachSocketServer(server)
+// A copy of every database once a day, kept for two weeks (see backup.ts).
+startBackups()
 
 let stopping = false
 function shutdown() {
   if (stopping) return
   stopping = true
+  stopBackups()
   const deadline = setTimeout(() => process.exit(1), 30000)
   deadline.unref()
   void closeSocketServer().finally(() => {

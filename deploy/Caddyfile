@@ -1,0 +1,17 @@
+# HTTPS for the restaurant's domain. Live order updates (WebSocket) pass through as they are.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:3001
+}
+
+# Plain http is sent to https, except attendance machines: many ZKTeco devices can only talk http,
+# and they only ever call /iclock/…
+http://{$DOMAIN} {
+	@machines path /iclock/*
+	handle @machines {
+		reverse_proxy app:3001
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

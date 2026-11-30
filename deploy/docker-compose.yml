@@ -1,0 +1,45 @@
+# Real install on a VPS (Hostinger KVM or any Linux server with Docker).
+# One command starts the restaurant software and HTTPS for your domain:
+#
+#     cd deploy && cp .env.example .env    (fill in .env once)
+#     docker compose up -d --build
+#
+# All restaurant data (every branch, logins, backups) is in ./data next to this file.
+# See DEPLOY.md, section 6, for the full steps.
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Exactly one proxy (Caddy below) sits in front, so secure login cookies and rate limits see the real visitor.
+      TRUST_PROXY: "1"
+    volumes:
+      - ./data:/data
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Gets and renews the HTTPS certificate for DOMAIN by itself and passes requests to the app.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

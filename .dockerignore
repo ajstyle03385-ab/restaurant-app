@@ -9,3 +9,8 @@ live-site
 .vite
 .claude
 .git
+
+# Real data and local-only folders never go into the image.
+deploy/data
+deploy/.env
+desktop

@@ -251,13 +251,13 @@ authRouter.post('/demo-switch', (req, res, next) => {
     return
   }
   const account = DEMO_STAFF_ACCOUNTS[parsed.data.role]
+  // Switching station in the demo keeps the branch that was being looked at (read before the session is renewed).
+  const branch = usableBranch(staffDatabase(), req.session.user?.branch)
   req.session.regenerate(error => {
     if (error) {
       next(error)
       return
     }
-    // Switching station in the demo keeps the branch that was being looked at.
-    const branch = usableBranch(staffDatabase(), req.session.user?.branch)
     req.session.user = { id: account.id, name: account.name, role: account.role, branch }
     req.session.save(err => (err ? next(err) : res.json({ user: req.session.user })))
   })

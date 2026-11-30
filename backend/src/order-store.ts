@@ -68,7 +68,14 @@ export function migrateOrderStore(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS cash_movements (id TEXT PRIMARY KEY, at TEXT NOT NULL, type TEXT NOT NULL, amount_cents INTEGER NOT NULL, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS shifts (id TEXT PRIMARY KEY, closed TEXT NOT NULL, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS payment_brands (
+      payment_id TEXT NOT NULL, brand TEXT NOT NULL, name TEXT NOT NULL, amount_cents INTEGER NOT NULL, created TEXT NOT NULL,
+      PRIMARY KEY (payment_id, brand)
+    );
+    CREATE INDEX IF NOT EXISTS payment_brands_created ON payment_brands (created);
   `)
+  const refundColumns = (db.prepare('PRAGMA table_info(refunds)').all() as { name: string }[]).map(column => column.name)
+  if (!refundColumns.includes('brand')) db.exec("ALTER TABLE refunds ADD COLUMN brand TEXT NOT NULL DEFAULT ''")
   importLegacyState(db)
 }
 
@@ -83,18 +90,28 @@ const putOrder = (db: DatabaseSync, order: Order, json = JSON.stringify(order)) 
   db
     .prepare('INSERT INTO orders (id, created, open, data) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET open = excluded.open, data = excluded.data')
     .run(order.id, order.created, isOpen(order) ? 1 : 0, json)
-const putPayment = (db: DatabaseSync, payment: Payment, json = JSON.stringify(payment)) =>
-  db
-    .prepare('INSERT INTO payments (id, order_id, created, method, amount_cents, data) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data')
-    .run(payment.id, payment.orderId, payment.created, payment.method, payment.amountCents, json)
+function putPayment(db: DatabaseSync, payment: Payment, json = JSON.stringify(payment)) {
+  db.prepare('INSERT INTO payments (id, order_id, created, method, amount_cents, data) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').run(
+    payment.id,
+    payment.orderId,
+    payment.created,
+    payment.method,
+    payment.amountCents,
+    json
+  )
+  // Each restaurant's part of the bill, in its own rows, so "sales per restaurant" is a plain sum.
+  for (const part of payment.brands || []) {
+    db.prepare('INSERT OR REPLACE INTO payment_brands (payment_id, brand, name, amount_cents, created) VALUES (?, ?, ?, ?, ?)').run(payment.id, part.id, part.name, part.amountCents, payment.created)
+  }
+}
 const putCancelled = (db: DatabaseSync, record: CancelledOrder) =>
   db
     .prepare('INSERT OR IGNORE INTO cancelled (id, at, value_cents, data) VALUES (?, ?, ?, ?)')
     .run(record.order.id, record.cancelledAt, Math.round(record.order.total * 100), JSON.stringify(record))
 const putRefund = (db: DatabaseSync, refund: Refund) =>
   db
-    .prepare('INSERT OR IGNORE INTO refunds (id, payment_id, created, method, amount_cents, data) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(refund.id, refund.paymentId, refund.created, refund.method, refund.amountCents, JSON.stringify(refund))
+    .prepare('INSERT OR IGNORE INTO refunds (id, payment_id, created, method, amount_cents, brand, data) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(refund.id, refund.paymentId, refund.created, refund.method, refund.amountCents, refund.brand || '', JSON.stringify(refund))
 const putCash = (db: DatabaseSync, movement: CashMovement) =>
   db
     .prepare('INSERT OR IGNORE INTO cash_movements (id, at, type, amount_cents, data) VALUES (?, ?, ?, ?, ?)')
@@ -291,12 +308,34 @@ const byMethod = (db: DatabaseSync, table: 'payments' | 'refunds', since: string
  * Everything that happened in the drawer between two moments. Used for the shift that is running now,
  * for closing it, and for the head-office view of each branch.
  */
+/** Sales, refunds and net per restaurant between two moments, for places where several restaurants share the floor. */
+export function brandTotals(db: DatabaseSync, since: string, until = '9999') {
+  const sales = db
+    .prepare('SELECT brand, MAX(name) AS name, COUNT(*) AS bills, SUM(amount_cents) AS total FROM payment_brands WHERE created > ? AND created <= ? GROUP BY brand')
+    .all(since, until) as { brand: string; name: string; bills: number; total: number }[]
+  const refunds = db.prepare("SELECT brand, SUM(amount_cents) AS total FROM refunds WHERE brand <> '' AND created > ? AND created <= ? GROUP BY brand").all(since, until) as {
+    brand: string
+    total: number
+  }[]
+  const back = new Map(refunds.map(row => [row.brand, Number(row.total || 0)]))
+  const rows = sales.map(row => {
+    const salesCents = Number(row.total || 0)
+    const refundsCents = back.get(row.brand) || 0
+    back.delete(row.brand)
+    return { id: row.brand, name: row.name, bills: Number(row.bills), salesCents, refundsCents, netCents: salesCents - refundsCents }
+  })
+  // A refund in this period for a bill paid in an earlier one still shows, against its restaurant.
+  for (const [id, refundsCents] of back) rows.push({ id, name: id, bills: 0, salesCents: 0, refundsCents, netCents: -refundsCents })
+  return rows.sort((a, b) => a.name.localeCompare(b.name))
+}
+
 export function periodTotals(db: DatabaseSync, since: string, until = '9999') {
   const cancelled = db.prepare('SELECT COUNT(*) AS n, SUM(value_cents) AS total FROM cancelled WHERE at > ? AND at <= ?').get(since, until) as { n: number; total: number | null }
   return {
     orders: Number((db.prepare('SELECT COUNT(*) AS n FROM payments WHERE created > ? AND created <= ?').get(since, until) as { n: number }).n),
     salesCents: byMethod(db, 'payments', since, until),
     refundsCents: byMethod(db, 'refunds', since, until),
+    brands: brandTotals(db, since, until),
     cashAddedCents: sum(db, "SELECT SUM(amount_cents) AS total FROM cash_movements WHERE type = 'add' AND at > ? AND at <= ?", since, until),
     cashRemovedCents: sum(db, "SELECT SUM(amount_cents) AS total FROM cash_movements WHERE type = 'remove' AND at > ? AND at <= ?", since, until),
     cancelledOrders: Number(cancelled.n),

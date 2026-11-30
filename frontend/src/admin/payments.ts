@@ -15,12 +15,14 @@ export const paymentSchema=z.object({
   reference:z.string(),
   created:z.string().datetime(),
   source:z.enum(['demo','counter']),
+  /** How the bill divides between the restaurants sharing the place; missing for a single restaurant. */
+  brands:z.array(z.object({id:z.string(),name:z.string(),subtotalCents:z.number().int(),discountCents:z.number().int(),taxCents:z.number().int(),amountCents:z.number().int()})).optional(),
   order:orderSchema,
   cashier:z.string()
 })
 export type Payment=z.infer<typeof paymentSchema>
 /** Money given back on a paid bill. A bill can have several part refunds, up to what was paid. */
-export const refundSchema=z.object({id:z.string(),paymentId:z.string(),orderId:z.string(),method:z.enum(['Cash','Card','Online']),amountCents:z.number().int().positive(),reason:z.string(),by:z.string(),byRole:z.string(),created:z.string()})
+export const refundSchema=z.object({id:z.string(),paymentId:z.string(),orderId:z.string(),brand:z.string().optional(),method:z.enum(['Cash','Card','Online']),amountCents:z.number().int().positive(),reason:z.string(),by:z.string(),byRole:z.string(),created:z.string()})
 export type Refund=z.infer<typeof refundSchema>
 export function loadPayments():Payment[]{
   try {

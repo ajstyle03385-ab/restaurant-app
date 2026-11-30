@@ -52,7 +52,7 @@ export default function RefundDialog({
     setBusy(true)
     setError('')
     try {
-      await refundOrder(payment.orderId, typed, reason.slice(0, 200), id)
+      await refundOrder(payment.orderId, typed, reason.slice(0, 200), undefined, id)
       onRefunded(cents)
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'The refund could not be saved.')

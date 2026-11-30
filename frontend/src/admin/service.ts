@@ -171,8 +171,9 @@ export const refundList = () => refundCache
 export const refundedCents = (paymentId: string) => refundCache.filter(refund => refund.paymentId === paymentId).reduce((sum, refund) => sum + refund.amountCents, 0)
 
 /** Owner or manager gives money back on a paid bill (all of it or a part), with a reason. */
-export async function refundOrder(orderId: string, amount: string, reason: string, id: string = crypto.randomUUID()) {
-  await serviceRequest('orders/' + encodeURIComponent(orderId) + '/refund', { id, amount, reason })
+export async function refundOrder(orderId: string, amount: string, reason: string, brand?: string, id: string = crypto.randomUUID()) {
+  // `brand`: on a bill shared by several restaurants, the one whose sale is given back (the server requires it).
+  await serviceRequest('orders/' + encodeURIComponent(orderId) + '/refund', { id, amount, reason, ...(brand ? { brand } : {}) })
   latest = null
   return refreshOrders()
 }
@@ -180,11 +181,14 @@ export async function refundOrder(orderId: string, amount: string, reason: strin
 // ---------------------------------------------------------------- shifts and the cash drawer
 
 export type MethodTotals = { Cash: number; Card: number; Online: number }
+export type BrandTotals = { id: string; name: string; bills: number; salesCents: number; refundsCents: number; netCents: number }
 export type ShiftTotals = {
   openedAt: string
   orders: number
   salesCents: MethodTotals
   refundsCents: MethodTotals
+  /** The same money per restaurant when several share the place (empty otherwise). One drawer, separate accounts. */
+  brands?: BrandTotals[]
   cashAddedCents: number
   cashRemovedCents: number
   cancelledOrders: number
@@ -216,6 +220,7 @@ export type BranchFigures = {
   orders: number
   salesCents: MethodTotals
   refundsCents: MethodTotals
+  brands?: BrandTotals[]
   totalSalesCents: number
   totalRefundsCents: number
   netSalesCents: number

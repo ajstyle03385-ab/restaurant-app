@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MAIN_STATION, actorStations, stationConfigs, stationResolver, type StationConfig } from './stations.js'
+import { brandConfigs, brandResolver, brandShares, type BrandShare } from './brands.js'
 
 export const orderLineInput = z.object({
   id: z.number().int(),
@@ -43,6 +44,8 @@ export type StationChange = { station: string; name: string; status: 'Preparing'
 export type OrderLine = z.infer<typeof orderLineInput> & {
   /** Kitchen station, stamped by the server when the dish is ordered; later menu changes do not move it. */
   station?: string
+  /** The restaurant this dish belongs to, when several share the place (brands.ts). Stamped by the server. */
+  brand?: string
 }
 
 export type Order = Omit<z.infer<typeof orderInput>, 'lines'> & {
@@ -93,6 +96,8 @@ export type Payment = {
   changeCents: number
   reference: string
   created: string
+  /** How the bill divides between the restaurants sharing the place; missing for a single restaurant. */
+  brands?: BrandShare[]
   /** 'demo' on records made by the earlier demo build. */
   source: 'demo' | 'counter'
   order: Order
@@ -137,6 +142,8 @@ export type Refund = {
   id: string
   paymentId: string
   orderId: string
+  /** The restaurant whose sale is being given back, on a bill shared by several. */
+  brand?: string
   method: Payment['method']
   amountCents: number
   reason: string
@@ -172,6 +179,8 @@ export type Shift = {
   /** Money taken, per method, before refunds. */
   salesCents: Record<Payment['method'], number>
   refundsCents: Record<Payment['method'], number>
+  /** The same money per restaurant, when several share the place. One drawer, separate accounts. */
+  brands?: { id: string; name: string; bills: number; salesCents: number; refundsCents: number; netCents: number }[]
   cashAddedCents: number
   cashRemovedCents: number
   cancelledOrders: number
@@ -223,7 +232,7 @@ export function cashMovement(body: unknown, actor: Actor, inHandCents: number): 
 export function refundPayment(state: State, orderId: string, body: unknown, actor: Actor, cashInHandCents: number): Refund {
   if (!['owner', 'manager'].includes(actor.role)) throw new ServiceError(403, 'Only the owner or a manager can refund a bill.')
   const parsed = z
-    .object({ id: z.string().uuid(), amount: z.string(), reason: z.string().trim().min(3, 'Give a reason for the refund.').max(200) })
+    .object({ id: z.string().uuid(), amount: z.string(), reason: z.string().trim().min(3, 'Give a reason for the refund.').max(200), brand: z.string().max(60).optional() })
     .safeParse(body)
   if (!parsed.success) throw new ServiceError(400, parsed.error.issues[0]?.message || 'Invalid refund.')
   const payment = state.payments.find(p => p.orderId === orderId)
@@ -241,10 +250,23 @@ export function refundPayment(state: State, orderId: string, body: unknown, acto
   if (payment.method === 'Cash' && amountCents > cashInHandCents) {
     throw new ServiceError(409, `Only ${(Math.max(0, cashInHandCents) / 100).toFixed(2)} cash is in the drawer.`)
   }
+  // A bill shared by several restaurants: the refund comes out of one restaurant's part of it.
+  const shares = payment.brands || []
+  let brand: string | undefined = shares.length === 1 ? shares[0].id : undefined
+  if (shares.length > 1) {
+    const part = shares.find(item => item.id === parsed.data.brand)
+    if (!part) throw new ServiceError(400, 'Choose which restaurant this refund is for.')
+    const given = state.refunds.filter(refund => refund.paymentId === payment.id && refund.brand === part.id).reduce((sum, refund) => sum + refund.amountCents, 0)
+    if (amountCents > part.amountCents - given) {
+      throw new ServiceError(409, `Only ${((part.amountCents - given) / 100).toFixed(2)} of ${part.name}'s part of this bill can still be refunded.`)
+    }
+    brand = part.id
+  }
   const refund: Refund = {
     id: parsed.data.id,
     paymentId: payment.id,
     orderId,
+    ...(brand ? { brand } : {}),
     method: payment.method,
     amountCents,
     reason: parsed.data.reason,
@@ -407,8 +429,12 @@ export function createOrder(state: State, body: unknown, actor: Actor, soldOut: 
     throw new ServiceError(400, 'Choose a table.')
   }
   const resolve = stationResolver(state)
+  const brandOf = brandResolver(state)
   const configs = stationConfigs(state)
-  const lines: OrderLine[] = input.lines.map(line => ({ ...line, station: resolve(line) }))
+  const lines: OrderLine[] = input.lines.map(line => {
+    const brand = brandOf(line)
+    return { ...line, station: resolve(line), ...(brand ? { brand } : {}) }
+  })
   const stations: Record<string, StationTicket> = {}
   for (const line of lines) stations[lineStation(line)] ??= newTicket(configs, lineStation(line))
   const order: Order = {
@@ -635,6 +661,7 @@ export function addItemsToOrder(
   soldOut.push(...reserveAvailability(state, lines))
   const tickets = ensureTickets(order)
   const resolve = stationResolver(state)
+  const brandOf = brandResolver(state)
   const reopened = new Set<string>()
   for (const incoming of lines) {
     const existingLine = order.lines.find(l => l.id === incoming.id && l.price === incoming.price)
@@ -652,7 +679,8 @@ export function addItemsToOrder(
     } else {
       const station = resolve(incoming)
       reopened.add(station)
-      order.lines.push({ ...incoming, station })
+      const brand = brandOf(incoming)
+      order.lines.push({ ...incoming, station, ...(brand ? { brand } : {}) })
     }
   }
   const configs = stationConfigs(state)
@@ -713,6 +741,8 @@ export function payOrder(state: State, id: string, body: unknown, actor: Actor):
     throw new ServiceError(400, 'Insufficient or invalid cash received.')
   }
   const snapshot = structuredClone(order)
+  // One payment, one drawer; each restaurant on the bill is credited with its own part.
+  const shares = brandShares(order.lines, brandConfigs(state), { discountCents, taxCents })
   order.paidAt = new Date().toISOString()
   order.billRequested = false
 
@@ -728,6 +758,7 @@ export function payOrder(state: State, id: string, body: unknown, actor: Actor):
     tenderedCents,
     changeCents: tenderedCents - amountCents,
     reference: input.reference || 'RCPT-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
+    ...(shares.length ? { brands: shares } : {}),
     created: new Date().toISOString(),
     source: 'counter',
     order: snapshot,

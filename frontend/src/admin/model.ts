@@ -60,7 +60,22 @@ export const stationSchema = z.object({
   staff: z.array(z.string().max(80)).max(50).default([]),
 })
 export type Station = z.infer<typeof stationSchema>
-export const settingsSchema = z.object({ name: z.string().trim().min(1).max(100), phone: z.string().max(40), address: z.string().max(250), tagline: z.string().max(80).optional(), /** Logo as a small image (data URL), shown in the top bar and printed on bills. */ logo: z.string().max(400_000).optional(), /** Last line on printed bills, e.g. "Thank you, come again". */ receiptFooter: z.string().max(160).optional(), timeZone: z.enum(TIME_ZONES).default('Asia/Karachi'), currency: z.literal('PKR').optional(), taxes: z.array(taxPresetSchema).max(10).optional(), stations: z.array(stationSchema).max(20).optional() })
+/**
+ * A restaurant sharing this place with another ("brand"): same tables, waiters and cash drawer, but its own
+ * menu, logo, bill heading and accounts. With fewer than two, the place is simply one restaurant.
+ */
+export const brandSchema = z.object({
+  id: z.string().min(1).max(60),
+  name: z.string().trim().min(1).max(60),
+  /** Small image as a data URL: on the menu tab and on this restaurant's bills. */
+  logo: z.string().max(400_000).optional(),
+  address: z.string().max(250).optional(),
+  phone: z.string().max(40).optional(),
+  /** Last line on this restaurant's bills. */
+  receiptFooter: z.string().max(160).optional(),
+})
+export type Brand = z.infer<typeof brandSchema>
+export const settingsSchema = z.object({ name: z.string().trim().min(1).max(100), phone: z.string().max(40), address: z.string().max(250), tagline: z.string().max(80).optional(), /** Logo as a small image (data URL), shown in the top bar and printed on bills. */ logo: z.string().max(400_000).optional(), /** Last line on printed bills, e.g. "Thank you, come again". */ receiptFooter: z.string().max(160).optional(), timeZone: z.enum(TIME_ZONES).default('Asia/Karachi'), currency: z.literal('PKR').optional(), taxes: z.array(taxPresetSchema).max(10).optional(), stations: z.array(stationSchema).max(20).optional(), brands: z.array(brandSchema).max(6).optional() })
 export const dataSchema = z.object({ version: z.literal(1), records: z.record(z.array(recordSchema)), settings: settingsSchema, demoSeedVersion: z.number().int().optional() })
 export type AdminData = z.infer<typeof dataSchema>
 export const dataKey = 'restaurant-admin-us-v1'
@@ -81,6 +96,8 @@ export const orderSchema = z.object({
       priority: z.boolean().optional(),
       /** Kitchen station, stamped by the server when the dish is ordered. */
       station: z.string().optional(),
+      /** The restaurant the dish belongs to, when several share the place. Stamped by the server. */
+      brand: z.string().optional(),
     })
   ),
   /** Progress per kitchen station; the order's own status is worked out from these by the server. */

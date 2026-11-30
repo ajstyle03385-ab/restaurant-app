@@ -8,8 +8,10 @@ import {
   alertDevice,
   enableDeviceAlerts,
 } from './admin/service'
-import { restaurantTimeZone, orderKey, type Order, type Station } from './admin/model'
-import { MAIN_STATION, assignedStations, orderTickets, savedStations, ticketWord, type StationTicket } from './admin/stations'
+import { restaurantTimeZone, dataKey, dataSchema, orderKey, type Brand, type Order, type Station } from './admin/model'
+import { MAIN_STATION, assignedStations, orderTickets, ticketWord, type StationTicket } from './admin/stations'
+import { brandOfItem, brandsOf } from './admin/brands'
+import BrandChip from './admin/BrandChip'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -43,6 +45,21 @@ const calledAt = (order: Order, lineId: number) => {
   return at ? new Date(at).toLocaleTimeString('en-US', { timeZone: restaurantTimeZone(), hour: '2-digit', minute: '2-digit', hour12: false }) : ''
 }
 
+/**
+ * What the kitchen needs from the workspace this device last synced (every signed-in role receives it with
+ * the orders): its stations, and the restaurants sharing the place (empty for a single restaurant).
+ */
+function savedSetup(): { stations: Station[]; brands: Brand[] } {
+  try {
+    const raw = localStorage.getItem(dataKey)
+    if (!raw) return { stations: [], brands: [] }
+    const settings = dataSchema.parse(JSON.parse(raw)).settings
+    return { stations: settings.stations || [], brands: brandsOf(settings) }
+  } catch {
+    return { stations: [], brands: [] }
+  }
+}
+
 /** One card on the screen: a single station's part of an order. */
 type Card = {
   key: string
@@ -55,7 +72,8 @@ type Card = {
 
 export default function Kitchen({ management = false, userId }: { management?: boolean; userId?: string }) {
   const [orders, setOrders] = useState<Order[]>([])
-  const [stations, setStations] = useState<Station[]>(savedStations)
+  const [setup, setSetup] = useState(savedSetup)
+  const { stations, brands } = setup
   const [view, setView] = useState(() => localStorage.getItem(viewKey) || 'all')
   const [now, setNow] = useState(() => Date.now())
   const [error, setError] = useState('')
@@ -76,7 +94,7 @@ export default function Kitchen({ management = false, userId }: { management?: b
     try {
       const latest = await refreshOrders()
       setOrders(latest)
-      setStations(savedStations())
+      setSetup(savedSetup())
       setError('')
     } catch {
       setError('Orders could not be read. Saved data has not been changed.')
@@ -552,6 +570,8 @@ export default function Kitchen({ management = false, userId }: { management?: b
                                       </span>
                                     )}
                                     {line.name}
+                                    {/* Whose plate and packaging it is, when restaurants share the kitchen. */}
+                                    {brands.length > 0 && <BrandChip brand={brandOfItem(brands, { brand: line.brand })!} />}
                                     {line.modifier && <em className="kds-line-mod">{line.modifier}</em>}
                                   </span>
                                   {/* Bell: tell the waiter to take this dish now, without waiting for the rest. */}

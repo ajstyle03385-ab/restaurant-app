@@ -7,7 +7,16 @@ import './LogoPicker.css'
  * Settings → restaurant logo: pick an image, see it, or take it off. The picked image is shrunk in the
  * browser; it is stored with the restaurant's details when the form around it is saved.
  */
-export default function LogoPicker({ logo, onChange }: { logo: string; onChange: (logo: string) => void }) {
+export default function LogoPicker({
+  logo,
+  onChange,
+  hint = 'Shown in the top bar and on bills. A square PNG or JPG works best; it is made smaller for you.',
+}: {
+  logo: string
+  onChange: (logo: string) => void
+  /** Where this logo is used, when it is not the logo of the whole place. */
+  hint?: string
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -29,7 +38,7 @@ export default function LogoPicker({ logo, onChange }: { logo: string; onChange:
       <div className={'logo-picker-preview' + (logo ? ' has-logo' : '')}>{logo ? <img src={logo} alt="Current logo" /> : <span>No logo</span>}</div>
       <div className="logo-picker-body">
         <strong>Logo</strong>
-        <p>Shown in the top bar and on bills. A square PNG or JPG works best; it is made smaller for you.</p>
+        <p>{hint}</p>
         <div className="logo-picker-actions">
           <label className="outline-button file-button">
             <ImagePlus size={15} />

@@ -27,6 +27,7 @@ import {
   UserCheck,
   KeyRound,
   Building2,
+  Store as StoreIcon,
 } from 'lucide-react'
 import Records from './admin/Records'
 import Billing from './Billing'
@@ -40,6 +41,8 @@ import TaxSettings from './admin/TaxSettings'
 import KitchenScreens from './admin/KitchenScreens'
 import StaffLogins from './admin/StaffLogins'
 import Branches from './admin/Branches'
+import Restaurants from './admin/Restaurants'
+import { brandsOf } from './admin/brands'
 import LogoPicker from './admin/LogoPicker'
 import HR from './hr/HR'
 import { storeApi } from './store/api'
@@ -320,12 +323,23 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
               { id: 'branches', title: 'Branches', icon: Building2 },
               { id: 'settings', title: 'Settings & Backup', icon: Settings },
             ]
-          : []),
+          : // The owner sets up the restaurants sharing this place in Settings; a manager gets the same card here.
+            [{ id: 'restaurants', title: 'Restaurants', icon: StoreIcon }]),
       ],
     },
   ]
 
   const allNavItems = sidebarGroups.flatMap(g => g.items)
+
+  // Restaurants sharing this place: a card in Settings for the owner, a page of its own for a manager.
+  const restaurantsCard = (
+    <Restaurants
+      brands={data.settings.brands || []}
+      menu={data.records.menu || []}
+      onSave={brands => save({ ...data, settings: { ...data.settings, brands } })}
+      onOpenMenu={() => go('menu')}
+    />
+  )
 
   const tickets = (all: boolean) => (
     <div className="ticket-list">
@@ -463,7 +477,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
       <header className="restaurant-top">
         <div className="side-breadcrumb">
           {isOwner ? 'Admin Control' : 'Manager Admin'} <span>/</span>{' '}
-          <strong>{allNavItems.find(item => item.id === section)?.title || 'Overview'}</strong>
+          <strong>{allNavItems.find(item => item.id === section)?.title || (section === 'restaurants' ? 'Restaurants' : 'Overview')}</strong>
         </div>
         <div className="admin-top-actions">
           <button type="button" className="outline-button" onClick={() => go('menu')}>
@@ -657,6 +671,16 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
           />
         ) : section === 'branches' ? (
           <Branches />
+        ) : section === 'restaurants' ? (
+          <section>
+            <div className="module-header-bar">
+              <div className="module-caption">
+                <h1>Restaurants</h1>
+                <p>The restaurants that share this place: their names, logos and what is printed on their bills.</p>
+              </div>
+            </div>
+            {restaurantsCard}
+          </section>
         ) : section === 'payments' ? (
           <PaymentsCash isOwner={isOwner} />
         ) : section === 'inventory' ? (
@@ -688,6 +712,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             key={module.id}
             module={module}
             stations={data.settings.stations || []}
+            brands={brandsOf(data.settings)}
             entries={data.records[module.id] || []}
             onSave={entries => {
               if (
@@ -882,8 +907,13 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                   setError('Enter a restaurant name and valid contact details.')
                   return
                 }
-                // Keep the tax list and kitchen stations, which are edited in their own cards.
-                if (save({ ...data, settings: { ...result.data, taxes: data.settings.taxes, stations: data.settings.stations } })) {
+                // Keep the tax list, kitchen stations and restaurants, which are edited in their own cards.
+                if (
+                  save({
+                    ...data,
+                    settings: { ...result.data, taxes: data.settings.taxes, stations: data.settings.stations, brands: data.settings.brands },
+                  })
+                ) {
                   settingsDirty.current = false
                 }
               }}
@@ -929,6 +959,8 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
               </label>
               <button className="primary">Save Identity & Sync to All Stations</button>
             </form>
+
+            {restaurantsCard}
 
             <div className="backup-panel">
               <Package size={25} />

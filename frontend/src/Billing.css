@@ -910,6 +910,39 @@
   box-shadow: var(--shadow-sm);
 }
 
+/*
+  Restaurants sharing one place: which bill to preview and print (both together, or one restaurant's).
+  The same segmented control as above; it wraps when the names do not fit on one line.
+*/
+.receipt-bill-choice {
+  flex-wrap: wrap;
+  border-radius: var(--radius-lg);
+}
+
+.receipt-bill-choice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 12px;
+}
+
+.receipt-bill-choice img {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.receipt-bill-choice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- Card / online: slip or transaction number ---------- */
 
 .billing-reference {
@@ -1284,6 +1317,56 @@
   font-weight: 600;
 }
 
+/* Refund on a bill shared by several restaurants: which one the money goes back from */
+.sheet-brand-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.sheet-brand-pick button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.sheet-brand-pick button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.sheet-brand-pick button.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+
+.sheet-brand-pick strong {
+  max-width: 100%;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sheet-brand-pick button.on strong {
+  color: var(--brand);
+}
+
+.sheet-brand-pick small {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
 .sheet-hint {
   margin-top: -6px;
   font-size: var(--fs-sm);
@@ -1421,6 +1504,27 @@
   padding: 4px 0;
 }
 
+/*
+  Restaurants sharing one place. On the bill for the whole order the dishes sit under their restaurant's
+  name, each group closed by its own subtotal. Black on white only: bold text and the dashed lines above.
+*/
+.print-receipt .receipt-group th {
+  padding-top: 10px;
+  font-weight: bold;
+  text-align: left;
+  white-space: normal;
+}
+
+.print-receipt .receipt-group-sum td {
+  font-weight: bold;
+}
+
+/* One restaurant's bill out of a shared order: "Part of order #…, table …" under the heading */
+.print-receipt .receipt-part {
+  text-align: center;
+  font-weight: bold;
+}
+
 @media print {
   /* A thermal head prints black only: a coloured logo goes out as grey tones, never as a dark block */
   .print-receipt .receipt-logo {
@@ -1512,6 +1616,16 @@
   .billing-adjustments,
   .bill-other-tax {
     grid-template-columns: 1fr;
+  }
+
+  /* Which bill: "Both together" on its own line, the restaurants side by side under it */
+  .receipt-bill-choice {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+
+  .receipt-bill-choice button:first-child {
+    grid-column: 1 / -1;
   }
 
   .bill-custom-tax {

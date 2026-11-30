@@ -616,6 +616,14 @@
   color: var(--brand);
 }
 
+/* Whose dish it is, when several restaurants share the kitchen: a quiet tag after the dish name. */
+.kitchen-ticket li .brand-chip {
+  margin-left: 8px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 500;
+}
+
 /* Bell: the cook rings the waiter for one dish */
 .kds-bell {
   display: inline-flex;
@@ -1318,6 +1326,95 @@
   color: var(--on-brand);
 }
 
+/* Restaurants sharing this place: one big tab each, above the search and the categories. */
+.waiter-brands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.waiter-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 14px 8px 8px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  box-shadow: var(--shadow-sm);
+}
+
+.waiter-brand:hover {
+  border-color: var(--brand-soft-2);
+}
+
+.waiter-brand.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.waiter-brand-logo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.waiter-brand-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--surface);
+  object-fit: contain;
+}
+
+.waiter-brand-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.waiter-brand-name strong {
+  display: block;
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiter-brand.active .waiter-brand-name strong {
+  color: var(--brand);
+}
+
+.waiter-brand-name small {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.waiter-brand .dish-qty-badge {
+  flex-shrink: 0;
+}
+
+.waiter-menu-empty {
+  padding: 28px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
 .waiter-menu-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
@@ -1470,6 +1567,17 @@
 
 .waiter-cart-items {
   margin: 4px 0 0;
+}
+
+/* The order holds dishes of more than one of the restaurants sharing the place. */
+.waiter-cart-mixed {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--fs-xs);
+  font-weight: 500;
 }
 
 .waiter-cart-empty {
@@ -2920,6 +3028,31 @@ button.crm-btn.disc:hover {
 
   .waiter-menu-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Two restaurant tabs side by side on a phone: smaller logo, the name may take two lines, the count sits on the corner. */
+  .waiter-brand {
+    position: relative;
+    gap: 10px;
+    min-height: 56px;
+    padding-right: 10px;
+  }
+
+  .waiter-brand-logo {
+    width: 38px;
+    height: 38px;
+  }
+
+  .waiter-brand-name strong {
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .waiter-brand .dish-qty-badge {
+    position: absolute;
+    top: -6px;
+    right: -4px;
   }
 
   .waiter-floor-grid {

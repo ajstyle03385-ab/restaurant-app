@@ -45,6 +45,8 @@ import {
   LockKeyhole,
 } from 'lucide-react'
 import { loadDemoWorkspace } from './admin/demo-data'
+import { brandsOf, brandsOnOrder } from './admin/brands'
+import BrandChip from './admin/BrandChip'
 import { formatBookingTime, normalizeTableName } from './admin/bookings'
 import MemberForm from './admin/MemberForm'
 import MemberOrders from './admin/MemberOrders'
@@ -1251,6 +1253,9 @@ export default function Cashier({
                   {visible.map(order => {
                     const paidRecord = payments.find(p => p.orderId === order.id)
                     const isPaid = Boolean(paidRecord)
+                    // Restaurants sharing the place: whose dishes are on this order (none for a single restaurant,
+                    // and none on a bill paid before the restaurants were set up: its money belongs to neither).
+                    const orderBrands = paidRecord && !paidRecord.brands?.length ? [] : brandsOnOrder(brandsOf(adminData.settings), order.lines)
                     return (
                       <tr
                         key={order.id}
@@ -1288,6 +1293,13 @@ export default function Cashier({
                           <div className="cashier-items-cell">
                             {order.lines.map(line => line.qty + ' × ' + line.name).join(', ')}
                           </div>
+                          {orderBrands.length > 0 && (
+                            <div className="cashier-brand-chips" aria-label={orderBrands.length > 1 ? 'Bill shared by these restaurants' : 'Restaurant'}>
+                              {orderBrands.map(brand => (
+                                <BrandChip key={brand.id} brand={brand} logo />
+                              ))}
+                            </div>
+                          )}
                           {order.note && <small className="cashier-note-tag">Note: {order.note}</small>}
                         </td>
                         <td>

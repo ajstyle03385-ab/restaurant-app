@@ -241,6 +241,86 @@
   overflow-wrap: anywhere;
 }
 
+/* Restaurants sharing the place: the shift's sales per restaurant, under the shift's own figures */
+.shift-brands {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shift-brands h3 {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.shift-brands-wrap {
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.shift-brands table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.shift-brands th,
+.shift-brands td {
+  padding: 8px 0 8px 12px;
+  border-top: 1px solid var(--line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.shift-brands thead th {
+  border-top: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.shift-brands th:first-child {
+  padding-left: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.shift-brands tbody th {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.shift-brands td strong {
+  font-weight: 700;
+}
+
+.shift-brands td.money-out {
+  color: var(--danger);
+}
+
+.shift-brands p {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+@media (max-width: 600px) {
+  .shift-brands-wrap {
+    padding: 4px 12px;
+  }
+
+  .shift-brands th,
+  .shift-brands td {
+    padding-left: 8px;
+    font-size: var(--fs-xs);
+  }
+}
+
 /* Result after closing: matches (green), short (red) or over (amber) */
 .shift-result {
   display: flex;
@@ -795,6 +875,14 @@
   color: var(--warn) !important;
   font-size: var(--fs-xs) !important;
   font-weight: 600;
+}
+
+/* Restaurants sharing the place: whose dishes are on the order, as admin/BrandChip tags (two = one bill shared by both) */
+.cashier-brand-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
 }
 
 .cashier-prio {

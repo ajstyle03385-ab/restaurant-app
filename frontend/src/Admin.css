@@ -798,6 +798,87 @@
   font-weight: 600;
 }
 
+/* Menu, when several restaurants share the place: choose whose menu is being worked on. */
+.record-brand-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+}
+
+.record-brand-filter > span {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.record-brand-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--surface-3);
+}
+
+.record-brand-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.record-brand-tabs button:hover:not(.on) {
+  color: var(--text);
+}
+
+.record-brand-tabs button.on {
+  background: var(--surface);
+  color: var(--brand);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.record-brand-tabs img {
+  display: block;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--surface);
+  object-fit: contain;
+}
+
+.record-brand-tabs span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-brand-tabs b {
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.record-brand-tabs button.on b {
+  color: var(--brand);
+}
+
 /* ---------- Forms ---------- */
 .record-form {
   margin: 0 0 20px;
@@ -1445,6 +1526,14 @@
   .record-search-box {
     flex-basis: 100%;
     max-width: none;
+  }
+
+  .record-brand-tabs {
+    width: 100%;
+  }
+
+  .record-brand-tabs button {
+    flex: 1 1 auto;
   }
 
   .record-form,

@@ -148,6 +148,162 @@ button.pc-method.active:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Sales by restaurant (several restaurants sharing the place) ---------- */
+
+.pc-brand-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Name, the four figures, the share bar: the same three columns on every row, so the figures line up */
+.pc-brand-list li {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, 3fr) minmax(130px, 1fr);
+  align-items: center;
+  gap: 12px 24px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.pc-brand-list li:first-child {
+  border-top: 0;
+}
+
+.pc-brand-list li:last-child {
+  padding-bottom: 0;
+}
+
+.pc-brand-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pc-brand-name img {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.pc-brand-name span {
+  min-width: 0;
+}
+
+.pc-brand-name strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pc-brand-name small {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.pc-brand-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 0.6fr) repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.pc-brand-figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: right;
+}
+
+.pc-brand-figures dt {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.pc-brand-figures dd {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pc-brand-figures .net dd {
+  font-weight: 700;
+}
+
+/* Share of the period's total: a thin bar and the percentage */
+.pc-brand-share {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pc-brand-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.pc-brand-bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+}
+
+.pc-brand-share b {
+  flex-shrink: 0;
+  min-width: 40px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 900px) {
+  .pc-brand-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+@media (max-width: 600px) {
+  .pc-brand-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pc-brand-figures > div {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+  }
+
+  .pc-brand-figures dt {
+    text-align: left;
+  }
+
+  /* A long amount drops under its label and stays on the right */
+  .pc-brand-figures dd {
+    margin-left: auto;
+  }
+}
+
 /* ---------- Tax collected ---------- */
 
 .pc-taxes {

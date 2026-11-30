@@ -1,5 +1,5 @@
 import { serviceRequest, refreshOrders, syncWorkspaceToServer, isDemoMode, refundList } from './admin/service'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Banknote, CreditCard, Smartphone, Undo2 } from 'lucide-react'
 import {
@@ -8,8 +8,10 @@ import {
   dataSchema,
   money,
   restaurantTimeZone,
+  type Brand,
   type Order,
 } from './admin/model'
+import { brandsOf, brandsOnOrder } from './admin/brands'
 import { loadDemoWorkspace } from './admin/demo-data'
 import { loadPayments, toCents, type Payment, type Refund } from './admin/payments'
 import { appliesTo, computeTaxLines, taxLabel, type BillTax, type TaxLine } from './admin/taxes'
@@ -22,6 +24,48 @@ const messageId = () => 'msg-bill-' + Date.now()
 const isGst = (name: string) => name.trim().toLowerCase() === 'gst'
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleString('en-US', { timeZone: restaurantTimeZone(), month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+type BillLine = Order['lines'][number]
+/** One restaurant's part of a bill shared by several: its dishes, and its part of the discount and the taxes. */
+type BrandPart = NonNullable<Payment['brands']>[number]
+const lineCents = (line: BillLine) => Math.round(line.price * 100) * line.qty
+
+/** Splits `total` over the parts in proportion to `weights`, in whole cents. The server's rule (backend/src/brands.ts). */
+function splitCents(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0)
+  if (!sum) return weights.map((_, index) => (index === 0 ? total : 0))
+  const parts = weights.map(weight => Math.floor((total * weight) / sum))
+  let left = total - parts.reduce((a, b) => a + b, 0)
+  // Leftover cents go to the largest parts first; ties go to the restaurant that comes first on the bill.
+  const order = weights.map((weight, index) => ({ weight, index })).sort((a, b) => b.weight - a.weight || a.index - b.index)
+  for (let i = 0; left > 0; i = (i + 1) % order.length, left--) parts[order[i].index]++
+  return parts
+}
+
+/**
+ * How an unpaid bill will divide between its restaurants once it is paid: a preview worked out the way the
+ * server does it. A paid bill never uses this; it shows the parts the server saved with the payment.
+ */
+function previewParts(lines: BillLine[], brandOf: (line: BillLine) => Brand, discountCents: number, taxCents: number): BrandPart[] {
+  const found = new Map<string, { name: string; cents: number }>()
+  for (const line of lines) {
+    const brand = brandOf(line)
+    found.set(brand.id, { name: brand.name, cents: (found.get(brand.id)?.cents || 0) + lineCents(line) })
+  }
+  const ids = [...found.keys()]
+  const subtotals = ids.map(id => found.get(id)!.cents)
+  const discounts = splitCents(discountCents, subtotals)
+  const taxable = subtotals.map((cents, index) => cents - discounts[index])
+  const taxes = splitCents(taxCents, taxable)
+  return ids.map((id, index) => ({
+    id,
+    name: found.get(id)!.name,
+    subtotalCents: subtotals[index],
+    discountCents: discounts[index],
+    taxCents: taxes[index],
+    amountCents: taxable[index] + taxes[index],
+  }))
+}
 
 /** Money given back on one payment, oldest first. Follows the same refresh signal as payments. */
 function useRefunds(paymentId?: string): Refund[] {
@@ -59,6 +103,8 @@ export default function Billing({
     order.membershipDiscount && order.membershipDiscount > 0 ? order.membershipDiscount : null
   )
   const [printMode, setPrintMode] = useState<'receipt' | 'kot'>('receipt')
+  // Which bill the preview shows and the print button prints: 'all' (the whole order) or one restaurant's id.
+  const [billOf, setBillOf] = useState('all')
   const [error, setError] = useState('')
   const [discountMsgSent, setDiscountMsgSent] = useState('')
   const [busy, setBusy] = useState(false)
@@ -106,6 +152,51 @@ export default function Billing({
   const netPaidCents = Math.max(0, payableCents - refundedTotal)
   // Only the demo install, or a bill that was paid in it, is marked as a demo.
   const demoBill = isDemoMode() || payment?.source === 'demo'
+  // The discount is always a percentage of the subtotal; a reopened receipt works it out from the saved amounts.
+  const discountShown = payment ? (subtotalCents ? Math.round((discountCents * 1000) / subtotalCents) / 10 : 0) : discountPercent
+
+  // Restaurants sharing the place. `shared` is empty for a single restaurant, and then nothing below changes.
+  const brands = brandsOf(settings)
+  // The restaurants with dishes on this bill. A paid bill keeps the division saved with its payment.
+  const shared: Brand[] = !brands.length
+    ? []
+    : payment
+      ? (payment.brands || []).map(part => brands.find(brand => brand.id === part.id) || { id: part.id, name: part.name })
+      : brandsOnOrder(brands, bill.lines)
+  const brandOfLine = (line: BillLine) => shared.find(brand => brand.id === line.brand) || shared[0]
+  const parts: BrandPart[] = shared.length < 2 ? [] : payment ? payment.brands || [] : previewParts(bill.lines, brandOfLine, discountCents, taxCents)
+  // One restaurant's own bill: the one chosen on a shared bill, or the only restaurant on the order.
+  const picked = shared.length >= 2 ? shared.find(brand => brand.id === billOf) : undefined
+  const pickedPart = picked ? parts.find(part => part.id === picked.id) : undefined
+  const headBrand = picked || (shared.length === 1 ? shared[0] : undefined)
+  const head = headBrand
+    ? {
+        logo: headBrand.logo,
+        name: headBrand.name,
+        // They share one building: a restaurant without its own address or phone prints the place's.
+        address: headBrand.address?.trim() || settings.address,
+        phone: headBrand.phone?.trim() || settings.phone,
+        footer: headBrand.receiptFooter?.trim() || settings.receiptFooter?.trim(),
+      }
+    : { logo: settings.logo, name: settings.name, address: settings.address, phone: settings.phone, footer: settings.receiptFooter?.trim() }
+  const together = shared.length > 2 ? 'All together' : 'Both together'
+  const placeLabel = bill.mode === 'Dine-in' ? 'table ' + bill.table : 'takeaway'
+  // A restaurant's part of the taxes is one amount; it carries the rate only when the bill has a single percentage tax.
+  const partTaxLabel =
+    taxLines.length === 1 ? (taxLines[0].kind === 'percent' ? taxLabel(taxLines[0]) : taxLines[0].name) : `Taxes (${taxLines.map(line => line.name).join(', ')})`
+  const shownRefunds = picked ? refunds.filter(refund => refund.brand === picked.id) : refunds
+  const shownRefundedTotal = shownRefunds.reduce((sum, refund) => sum + refund.amountCents, 0)
+  const brandName = (id?: string) => (id && shared.length >= 2 ? shared.find(brand => brand.id === id)?.name : undefined)
+  const receiptButton =
+    shared.length >= 2 ? (picked ? `Print ${picked.name} bill` : `Print ${together.toLowerCase()}`) : payment ? 'Print 80mm Customer Receipt' : 'Print 80mm Unpaid Bill'
+  const lineRow = (line: BillLine, index: number) => (
+    <tr key={line.id + '-' + index}>
+      <td>
+        {line.qty} × {line.name}
+      </td>
+      <td>{money(line.price * line.qty)}</td>
+    </tr>
+  )
 
   function addCustomTax() {
     if (!customForm) return
@@ -249,13 +340,21 @@ export default function Billing({
       </section>
     ) : (
       <section className="print-receipt">
-        {settings.logo && <img className="receipt-logo" src={settings.logo} alt="" />}
-        <h2>{settings.name}</h2>
-        {settings.address && <p className="receipt-centre">{settings.address}</p>}
-        {settings.phone && <p className="receipt-centre">{settings.phone}</p>}
+        {head.logo && <img className="receipt-logo" src={head.logo} alt="" />}
+        <h2>{head.name}</h2>
+        {head.address && <p className="receipt-centre">{head.address}</p>}
+        {head.phone && <p className="receipt-centre">{head.phone}</p>}
         <h3>{payment ? (demoBill ? 'PAID · DEMO' : 'PAID') : 'UNPAID BILL'}</h3>
-        <p>Order #{bill.id.slice(0, 8).toUpperCase()}</p>
-        <p>{bill.mode === 'Dine-in' ? 'Table ' + bill.table : 'Takeaway'}</p>
+        {picked ? (
+          <p className="receipt-part">
+            Part of order #{bill.id.slice(0, 6).toUpperCase()}, {placeLabel}
+          </p>
+        ) : (
+          <>
+            <p>Order #{bill.id.slice(0, 8).toUpperCase()}</p>
+            <p>{bill.mode === 'Dine-in' ? 'Table ' + bill.table : 'Takeaway'}</p>
+          </>
+        )}
         {bill.customerName && (
           <p>
             Guest: {bill.customerName} ({bill.customerId || bill.membershipTier})
@@ -274,55 +373,106 @@ export default function Billing({
               <th>Amount</th>
             </tr>
           </thead>
-          <tbody>
-            {bill.lines.map(line => (
-              <tr key={line.id}>
-                <td>
-                  {line.qty} × {line.name}
-                </td>
-                <td>{money(line.price * line.qty)}</td>
-              </tr>
-            ))}
-          </tbody>
+          {picked ? (
+            <tbody>{bill.lines.filter(line => brandOfLine(line).id === picked.id).map(lineRow)}</tbody>
+          ) : shared.length >= 2 ? (
+            // Both together: the dishes under their restaurant, each with its own subtotal.
+            <tbody>
+              {shared.map(brand => {
+                const own = bill.lines.filter(line => brandOfLine(line).id === brand.id)
+                return (
+                  <Fragment key={brand.id}>
+                    <tr className="receipt-group">
+                      <th colSpan={2}>{brand.name}</th>
+                    </tr>
+                    {own.map(lineRow)}
+                    <tr className="receipt-group-sum">
+                      <td>{brand.name} subtotal</td>
+                      <td>{money(own.reduce((sum, line) => sum + lineCents(line), 0) / 100)}</td>
+                    </tr>
+                  </Fragment>
+                )
+              })}
+            </tbody>
+          ) : (
+            <tbody>{bill.lines.map(lineRow)}</tbody>
+          )}
         </table>
-        <p>Subtotal: {money(subtotalCents / 100)}</p>
-        {discountCents > 0 && (
-          <p>
-            Discount ({discountPercent}%): -{money(discountCents / 100)}
-          </p>
-        )}
-        {taxLines.map((line, index) => (
-          <p key={line.name + index}>
-            {taxLabel(line)}: +{money(line.cents / 100)}
-          </p>
-        ))}
-        <h3>Total: {money(payableCents / 100)}</h3>
-        {payment && (
+        {picked && pickedPart ? (
           <>
-            <p>Method: {payment.method}</p>
-            <p>Reference: {payment.reference}</p>
-            {payment.method === 'Cash' && (
+            <p>Subtotal: {money(pickedPart.subtotalCents / 100)}</p>
+            {pickedPart.discountCents > 0 && (
+              <p>
+                Discount ({discountShown}%): -{money(pickedPart.discountCents / 100)}
+              </p>
+            )}
+            {pickedPart.taxCents > 0 && (
+              <p>
+                {partTaxLabel}: +{money(pickedPart.taxCents / 100)}
+              </p>
+            )}
+            <h3>
+              Total for {picked.name}: {money(pickedPart.amountCents / 100)}
+            </h3>
+            {payment && (
               <>
-                <p>Cash received: {money(payment.tenderedCents / 100)}</p>
-                <p>Change: {money(payment.changeCents / 100)}</p>
+                {/* The money was taken once, for the whole order: no cash received or change on one restaurant's bill. */}
+                <p>
+                  Paid with the full order: {payment.method}, ref {payment.reference}
+                </p>
+                <p>Cashier: {payment.cashier}</p>
               </>
             )}
-            <p>Cashier: {payment.cashier}</p>
           </>
-        )}
-        {payment && refunds.length > 0 && (
-          <div className="receipt-refunds">
-            <h3>REFUNDED</h3>
-            {refunds.map(refund => (
-              <p key={refund.id}>
-                {shortDate(refund.created)}: -{money(refund.amountCents / 100)} ({refund.reason})
+        ) : (
+          <>
+            <p>Subtotal: {money(subtotalCents / 100)}</p>
+            {discountCents > 0 && (
+              <p>
+                Discount ({discountShown}%): -{money(discountCents / 100)}
+              </p>
+            )}
+            {taxLines.map((line, index) => (
+              <p key={line.name + index}>
+                {taxLabel(line)}: +{money(line.cents / 100)}
               </p>
             ))}
-            <p>Refunded: -{money(refundedTotal / 100)}</p>
-            <h3>Net paid: {money(netPaidCents / 100)}</h3>
+            <h3>Total: {money(payableCents / 100)}</h3>
+            {payment && (
+              <>
+                <p>Method: {payment.method}</p>
+                <p>Reference: {payment.reference}</p>
+                {payment.method === 'Cash' && (
+                  <>
+                    <p>Cash received: {money(payment.tenderedCents / 100)}</p>
+                    <p>Change: {money(payment.changeCents / 100)}</p>
+                  </>
+                )}
+                <p>Cashier: {payment.cashier}</p>
+              </>
+            )}
+          </>
+        )}
+        {payment && shownRefunds.length > 0 && (
+          <div className="receipt-refunds">
+            <h3>REFUNDED</h3>
+            {shownRefunds.map(refund => (
+              <p key={refund.id}>
+                {shortDate(refund.created)}: -{money(refund.amountCents / 100)} ({refund.reason}
+                {!picked && brandName(refund.brand) ? ', ' + brandName(refund.brand) : ''})
+              </p>
+            ))}
+            <p>Refunded: -{money(shownRefundedTotal / 100)}</p>
+            {picked && pickedPart ? (
+              <h3>
+                Net for {picked.name}: {money(Math.max(0, pickedPart.amountCents - shownRefundedTotal) / 100)}
+              </h3>
+            ) : (
+              <h3>Net paid: {money(netPaidCents / 100)}</h3>
+            )}
           </div>
         )}
-        <p className="receipt-centre receipt-footer">{settings.receiptFooter?.trim() || 'Thank you for dining with us.'}</p>
+        <p className="receipt-centre receipt-footer">{head.footer || 'Thank you for dining with us.'}</p>
       </section>
     )
 
@@ -361,7 +511,7 @@ export default function Billing({
                 </div>
                 {discountCents > 0 && (
                   <div className="bill-row discount">
-                    <span>Discount ({discountPercent}%)</span>
+                    <span>Discount ({discountShown}%)</span>
                     <span>−{money(discountCents / 100)}</span>
                   </div>
                 )}
@@ -424,6 +574,7 @@ export default function Billing({
                             <div>
                               <strong>{refund.reason}</strong>
                               <small>
+                                {brandName(refund.brand) ? brandName(refund.brand) + ' · ' : ''}
                                 {shortDate(refund.created)} · {refund.by} ({refund.byRole})
                               </small>
                             </div>
@@ -745,7 +896,7 @@ export default function Billing({
                     setTimeout(() => window.print(), 50)
                   }}
                 >
-                  {payment ? 'Print 80mm Customer Receipt' : 'Print 80mm Unpaid Bill'}
+                  {receiptButton}
                 </button>
                 <button
                   type="button"
@@ -758,7 +909,10 @@ export default function Billing({
                   Print Kitchen Ticket (KOT)
                 </button>
               </div>
-              <p className="billing-hint">Choose your thermal printer or Save as PDF. Designed for an 80 mm receipt.</p>
+              <p className="billing-hint">
+                {shared.length >= 2 ? `One payment for the whole order. Above the bill preview, choose which bill to print: ${together.toLowerCase()} or one restaurant's. ` : ''}
+                Choose your thermal printer or Save as PDF. Designed for an 80 mm receipt.
+              </p>
             </div>
             <div className="receipt-preview">
               <div className="receipt-preview-tabs">
@@ -777,6 +931,19 @@ export default function Billing({
                   Kitchen KOT
                 </button>
               </div>
+              {shared.length >= 2 && printMode === 'receipt' && (
+                <div className="receipt-preview-tabs receipt-bill-choice" role="group" aria-label="Which bill to print">
+                  <button type="button" className={picked ? '' : 'active'} aria-pressed={!picked} onClick={() => setBillOf('all')}>
+                    {together}
+                  </button>
+                  {shared.map(brand => (
+                    <button key={brand.id} type="button" className={picked?.id === brand.id ? 'active' : ''} aria-pressed={picked?.id === brand.id} onClick={() => setBillOf(brand.id)}>
+                      {brand.logo && <img src={brand.logo} alt="" />}
+                      <span>{brand.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {receipt}
             </div>
           </div>
@@ -789,9 +956,9 @@ export default function Billing({
           refundedCents={refundedTotal}
           place={(bill.mode === 'Dine-in' ? 'Table ' + bill.table : 'Takeaway') + ' · #' + bill.id.slice(0, 6).toUpperCase()}
           onClose={() => setRefunding(false)}
-          onRefunded={amountCents => {
+          onRefunded={(amountCents, restaurant) => {
             setRefunding(false)
-            setRefundNotice(`Refund of ${money(amountCents / 100)} recorded.`)
+            setRefundNotice(`Refund of ${money(amountCents / 100)}${restaurant ? ' from ' + restaurant : ''} recorded.`)
           }}
         />
       )}

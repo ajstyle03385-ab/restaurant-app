@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Printer, TriangleAlert, X } from 'lucide-react'
 import { money, restaurantTimeZone } from './admin/model'
-import { closeShift, getShift, subscribeRealtime, type MethodTotals, type Shift, type ShiftTotals } from './admin/service'
+import { closeShift, getShift, subscribeRealtime, type BrandTotals, type MethodTotals, type Shift, type ShiftTotals } from './admin/service'
+import { brandsOf } from './admin/brands'
+import { loadDemoWorkspace } from './admin/demo-data'
 import './Billing.css'
 import './Cashier.css'
 
@@ -70,8 +72,51 @@ function ShiftFigures({ shift }: { shift: ShiftTotals }) {
   )
 }
 
+/** Restaurants sharing the place use one drawer; said under their figures so nobody looks for two cash counts. */
+const oneDrawer = (count: number) => `One cash drawer for ${count > 2 ? 'all' : 'both'}: cash is counted together.`
+
+/**
+ * The shift's sales per restaurant, when several share the place: the same bills as above, divided between them.
+ * Shows nothing for a single restaurant.
+ */
+function ShiftBrands({ rows }: { rows: BrandTotals[] }) {
+  if (!rows.length) return null
+  return (
+    <section className="shift-brands" aria-label="By restaurant">
+      <h3>By restaurant</h3>
+      <div className="shift-brands-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Restaurant</th>
+              <th scope="col">Bills</th>
+              <th scope="col">Sales</th>
+              <th scope="col">Refunds</th>
+              <th scope="col">Net</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={row.id}>
+                <th scope="row">{row.name}</th>
+                <td>{row.bills}</td>
+                <td>{rs(row.salesCents)}</td>
+                <td className={row.refundsCents ? 'money-out' : ''}>{row.refundsCents ? '−' + rs(row.refundsCents) : rs(0)}</td>
+                <td>
+                  <strong>{rs(row.netCents)}</strong>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>{oneDrawer(rows.length)}</p>
+    </section>
+  )
+}
+
 /** The closed shift on the 80 mm roll, printed with the same rules as a bill. */
-function ShiftReport({ shift, restaurant }: { shift: Shift; restaurant: string }) {
+function ShiftReport({ shift, restaurant, brands }: { shift: Shift; restaurant: string; brands: BrandTotals[] }) {
   // Money that went out is printed with a minus; nothing out is a plain zero.
   const out = (cents: number) => (cents ? '-' + rs(cents) : rs(0))
   const rows: [string, string][] = [
@@ -108,6 +153,39 @@ function ShiftReport({ shift, restaurant }: { shift: Shift; restaurant: string }
           ))}
         </tbody>
       </table>
+      {brands.length > 0 && (
+        <>
+          <h3>BY RESTAURANT</h3>
+          <table className="receipt-rows">
+            <tbody>
+              {brands.map(row => (
+                <Fragment key={row.id}>
+                  <tr className="receipt-group">
+                    <th colSpan={2}>{row.name}</th>
+                  </tr>
+                  <tr>
+                    <td>Bills</td>
+                    <td>{row.bills}</td>
+                  </tr>
+                  <tr>
+                    <td>Sales</td>
+                    <td>{rs(row.salesCents)}</td>
+                  </tr>
+                  <tr>
+                    <td>Refunds</td>
+                    <td>{out(row.refundsCents)}</td>
+                  </tr>
+                  <tr className="receipt-group-sum">
+                    <td>Net</td>
+                    <td>{rs(row.netCents)}</td>
+                  </tr>
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+          <p>{oneDrawer(brands.length)}</p>
+        </>
+      )}
       <h3>Cash: {difference(shift.differenceCents).text}</h3>
       {shift.note && <p>Note: {shift.note}</p>}
       <p>Signature: ______________________</p>
@@ -130,6 +208,12 @@ export default function ShiftClose({ restaurant, onClose }: { restaurant: string
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [closed, setClosed] = useState<Shift | null>(null)
+  // Restaurants sharing the place (none for a single restaurant): each gets a row, also with no sale in the shift.
+  const [places] = useState(() => brandsOf(loadDemoWorkspace().data.settings))
+  const byRestaurant = (rows: BrandTotals[] = []): BrandTotals[] => [
+    ...places.map(place => rows.find(row => row.id === place.id) || { id: place.id, name: place.name, bills: 0, salesCents: 0, refundsCents: 0, netCents: 0 }),
+    ...rows.filter(row => !places.some(place => place.id === row.id)),
+  ]
 
   useEffect(() => {
     let alive = true
@@ -204,6 +288,7 @@ export default function ShiftClose({ restaurant, onClose }: { restaurant: string
               </span>
             </div>
             <ShiftFigures shift={closed} />
+            <ShiftBrands rows={byRestaurant(closed.brands)} />
             {closed.note && <p className="shift-note">Note: {closed.note}</p>}
             <p className="sheet-hint shift-after">The next shift starts with {rs(closed.countedCashCents)} in the drawer.</p>
             <div className="sheet-actions">
@@ -237,6 +322,7 @@ export default function ShiftClose({ restaurant, onClose }: { restaurant: string
             {current && (
               <>
                 <ShiftFigures shift={current} />
+                <ShiftBrands rows={byRestaurant(current.brands)} />
                 <div className="shift-expected">
                   <span>Cash that should be in the drawer</span>
                   <strong>{rs(current.expectedCashCents)}</strong>
@@ -279,7 +365,7 @@ export default function ShiftClose({ restaurant, onClose }: { restaurant: string
       </div>
       {closed && (
         <div className="billing-print-only">
-          <ShiftReport shift={closed} restaurant={restaurant} />
+          <ShiftReport shift={closed} restaurant={restaurant} brands={byRestaurant(closed.brands)} />
         </div>
       )}
     </>,

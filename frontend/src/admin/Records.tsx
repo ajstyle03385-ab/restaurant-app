@@ -1,26 +1,36 @@
 import { useRef, useState } from 'react'
 import { prepareMenuPhoto } from './menu-photo'
 import { Archive, CheckCircle2, Pencil, Plus, RotateCcw, Search, Sparkles } from 'lucide-react'
-import { money, validateEntry, type Entry, type Module, type Station } from './model'
+import { money, validateEntry, type Brand, type Entry, type Module, type Station } from './model'
 import { stationForMenuItem } from './stations'
+import { brandOfItem } from './brands'
+import BrandChip from './BrandChip'
 
 export default function Records({
   module,
   entries,
   stations = [],
+  brands = [],
   onSave,
 }: {
   module: Module
   entries: Entry[]
   /** Kitchen stations, for the menu: shows which KDS screen each dish goes to. */
   stations?: Station[]
+  /** Restaurants sharing the place, for the menu: each dish belongs to one. Empty for a single restaurant. */
+  brands?: Brand[]
   onSave: (entries: Entry[]) => boolean
 }) {
   const showStations = module.id === 'menu' && stations.length > 0
+  const showBrands = module.id === 'menu' && brands.length > 0
   const uploadVersion = useRef(0)
   const [photoBusy, setPhotoBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('All')
+  /** The restaurant whose menu is being worked on: its id, or 'all'. */
+  const [brandChoice, setBrandChoice] = useState('all')
+  const brandFilter = showBrands ? brands.find(brand => brand.id === brandChoice) : undefined
+  const brandOf = (item: Entry) => brandOfItem(brands, item.values)
   const [archived, setArchived] = useState(false)
   const [editing, setEditing] = useState<Entry | null>(null)
   const [error, setError] = useState('')
@@ -63,7 +73,11 @@ export default function Records({
         : {
             id: module.id === 'menu' ? String(Date.now()) : crypto.randomUUID(),
             archived: false,
-            values: Object.fromEntries(module.fields.map(field => [field.key, field.options?.[0] ?? ''])),
+            values: {
+              ...Object.fromEntries(module.fields.map(field => [field.key, field.options?.[0] ?? ''])),
+              // A new dish starts in the restaurant whose menu is open, or in the first one.
+              ...(showBrands ? { brand: (brandFilter || brands[0]).id } : {}),
+            },
           }
     )
   }
@@ -72,19 +86,26 @@ export default function Records({
     event.preventDefault()
     if (!editing || photoBusy) return
     const values = Object.fromEntries(Object.entries(editing.values).map(([key, value]) => [key, value.trim()]))
+    // Every dish says which restaurant it belongs to, also one that was saved before there were two.
+    if (showBrands) values.brand = brandOfItem(brands, values)!.id
     const problem = validateEntry(module, values)
     if (problem) {
       setError(problem)
       return
     }
-    if (
-      ['menu', 'tables', 'inventory'].includes(module.id) &&
-      entries.some(
-        item =>
-          item.id !== editing.id && !item.archived && item.values.name.toLowerCase() === values.name.toLowerCase()
+    const twin = ['menu', 'tables', 'inventory'].includes(module.id)
+      ? entries.find(
+          item =>
+            item.id !== editing.id && !item.archived && item.values.name.toLowerCase() === values.name.toLowerCase()
+        )
+      : undefined
+    if (twin) {
+      // With several menus the other dish may be out of sight: say whose menu it is on.
+      setError(
+        showBrands
+          ? `"${twin.values.name}" is already on the menu of ${brandOf(twin)!.name}. Give this dish a different name.`
+          : 'An active record with this name already exists.'
       )
-    ) {
-      setError('An active record with this name already exists.')
       return
     }
     const next = { ...editing, values }
@@ -114,7 +135,9 @@ export default function Records({
     quickUpdateField(item, 'quantity', String(nextQty))
   }
 
-  const activeEntries = entries.filter(item => !item.archived)
+  // With a restaurant chosen, the figures, categories and list are about that restaurant's menu only.
+  const scopedEntries = brandFilter ? entries.filter(item => brandOf(item)?.id === brandFilter.id) : entries
+  const activeEntries = scopedEntries.filter(item => !item.archived)
   const filterCategories =
     module.id === 'menu' || module.id === 'expenses'
       ? ['All', ...new Set(activeEntries.map(e => e.values.category).filter(Boolean))]
@@ -124,14 +147,14 @@ export default function Records({
       ? ['All', ...new Set(activeEntries.map(e => e.values.role).filter(Boolean))]
       : []
 
-  const visible = entries.filter(item => {
+  const visible = scopedEntries.filter(item => {
     if (item.archived !== archived) return false
     if (categoryFilter !== 'All') {
       const groupVal = item.values.category || item.values.area || item.values.role || ''
       if (groupVal !== categoryFilter) return false
     }
     const searchable = Object.entries(item.values)
-      .filter(([key]) => key !== 'photo')
+      .filter(([key]) => key !== 'photo' && key !== 'brand')
       .map(([, value]) => value)
       .join(' ')
       .toLowerCase()
@@ -223,7 +246,7 @@ export default function Records({
         </div>
         <div className="module-header-actions">
           <button className="outline-button" onClick={() => setArchived(!archived)}>
-            {archived ? `Active (${activeEntries.length})` : `Archived (${entries.length - activeEntries.length})`}
+            {archived ? `Active (${activeEntries.length})` : `Archived (${scopedEntries.length - activeEntries.length})`}
           </button>
           <button className="primary" onClick={() => open()}>
             <Plus size={16} />
@@ -231,6 +254,34 @@ export default function Records({
           </button>
         </div>
       </div>
+
+      {showBrands && (
+        <div className="record-brand-filter">
+          <span id="record-brand-filter-label">Menu of</span>
+          <div className="record-brand-tabs" role="group" aria-labelledby="record-brand-filter-label">
+            {[undefined, ...brands].map(brand => {
+              const on = brandFilter?.id === brand?.id
+              const count = entries.filter(item => !item.archived && (!brand || brandOf(item)?.id === brand.id)).length
+              return (
+                <button
+                  key={brand?.id || 'all'}
+                  type="button"
+                  className={on ? 'on' : ''}
+                  aria-pressed={on}
+                  onClick={() => {
+                    setBrandChoice(brand?.id || 'all')
+                    setCategoryFilter('All')
+                  }}
+                >
+                  {brand?.logo && <img src={brand.logo} alt="" />}
+                  <span>{brand ? brand.name : 'All restaurants'}</span>
+                  <b>{count}</b>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {renderSummaryCards()}
 
@@ -343,6 +394,22 @@ export default function Records({
                 )}
               </label>
             ))}
+            {showBrands && (
+              <label>
+                Restaurant
+                <select
+                  required
+                  value={brandOfItem(brands, editing.values)!.id}
+                  onChange={e => setEditing({ ...editing, values: { ...editing.values, brand: e.target.value } })}
+                >
+                  {brands.map(brand => (
+                    <option key={brand.id} value={brand.id}>
+                      {brand.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {showStations && (
               <label>
                 Kitchen station (KDS screen)
@@ -385,6 +452,7 @@ export default function Records({
                   <th key={field.key}>{field.label}</th>
                 ))}
               {module.id === 'inventory' && <th>Stock Status & Quick Adjust</th>}
+              {showBrands && <th>Restaurant</th>}
               {showStations && <th>Kitchen station</th>}
               <th>Actions</th>
             </tr>
@@ -498,6 +566,11 @@ export default function Records({
                         </div>
                       )}
                     </div>
+                  </td>
+                )}
+                {showBrands && (
+                  <td>
+                    <BrandChip brand={brandOf(item)!} logo />
                   </td>
                 )}
                 {showStations && (

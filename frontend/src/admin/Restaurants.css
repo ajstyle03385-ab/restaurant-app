@@ -1,0 +1,316 @@
+/*
+  Admin → Settings: the restaurants sharing this place. A list with logo, name and bill details,
+  and one form to add or edit. The panel and the outline buttons are the shared ones (Overview.css, Admin.css).
+*/
+.restaurants {
+  margin: 0 0 20px;
+}
+
+.restaurants .exec-panel-header {
+  align-items: flex-start;
+}
+
+.restaurants .exec-panel-header > div {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.restaurants dl,
+.restaurants dd {
+  margin: 0;
+}
+
+/* ---------- Messages ---------- */
+.restaurants-notice,
+.restaurants-error,
+.restaurants-hint,
+.restaurants-empty {
+  margin: 0 0 16px;
+  font-size: var(--fs-sm);
+}
+
+.restaurants-notice {
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.restaurants-error {
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.restaurants-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--info-soft);
+  color: var(--info);
+  font-weight: 500;
+}
+
+.restaurants-hint.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.restaurants-hint span {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.restaurants-empty {
+  max-width: 76ch;
+  color: var(--text-2);
+}
+
+.restaurants-empty:last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- The list ---------- */
+.restaurant-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.restaurant-list > li {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.restaurant-list > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.restaurant-list > li:last-child {
+  padding-bottom: 0;
+}
+
+.restaurant-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.restaurant-logo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.restaurant-logo.has-logo {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.restaurant-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.restaurant-row-main {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.restaurant-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.restaurant-row-title strong {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.restaurant-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Address, phone and bill footer: small label on the left, what is saved next to it. */
+.restaurant-facts {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.restaurant-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.restaurant-facts dt {
+  flex: 0 0 78px;
+  color: var(--text-3);
+}
+
+.restaurant-facts dd {
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.restaurant-facts dd.unset {
+  color: var(--text-3);
+}
+
+.restaurant-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The remove question, or why it can not be removed yet, opens under the row it belongs to. */
+.restaurant-confirm {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+}
+
+.restaurant-confirm.refused {
+  background: var(--danger-soft);
+}
+
+.restaurant-confirm p {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.restaurant-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* ---------- Add / edit form ---------- */
+.restaurant-form {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+/* Adding: the form sits under the list, set apart by the same thin line as the rows. */
+.restaurant-list + .restaurant-form {
+  margin-top: 16px;
+}
+
+.restaurant-form h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.restaurant-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin-top: 14px;
+}
+
+.restaurant-fields label {
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.restaurant-fields input {
+  display: block;
+  width: 100%;
+  height: var(--tap);
+  margin-top: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.restaurant-fields input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.restaurant-form .logo-picker {
+  margin-top: 16px;
+}
+
+.restaurant-form .restaurants-error {
+  margin: 16px 0 0;
+}
+
+.restaurant-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 640px) {
+  .restaurants .exec-panel-header .primary {
+    width: 100%;
+  }
+
+  .restaurant-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .restaurant-row-actions,
+  .restaurant-confirm-actions,
+  .restaurant-form-actions {
+    width: 100%;
+  }
+
+  .restaurant-row-actions > *,
+  .restaurant-confirm-actions > *,
+  .restaurant-form-actions > * {
+    flex: 1 1 auto;
+  }
+}

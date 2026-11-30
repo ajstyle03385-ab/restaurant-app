@@ -72,8 +72,14 @@ import MemberOrders from './admin/MemberOrders'
 import { memberOrders, type NewMemberValues } from './admin/members'
 import './Kitchen.css'
 import { availabilityMap, useAvailability } from './admin/availability'
+import { brandOfItem, brandsOf, brandsOnOrder } from './admin/brands'
+import BrandChip from './admin/BrandChip'
 
 const QUICK_MODIFIERS = ['Less spicy', 'Extra spicy', 'No onions', 'No garlic', 'Sauce on side', 'Kids portion', 'Serve first']
+/** The restaurant tab this tablet had open last, when several restaurants share the place. */
+const brandTabKey = 'restaurant-waiter-brand-tab'
+/** "Bonewi and Pave Cafe", "A, B and C". */
+const nameList = (names: string[]) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1])
 
 export default function Waiter({
   userId,
@@ -102,6 +108,7 @@ export default function Waiter({
   const [guests, setGuests] = useState(2)
   const [priority, setPriority] = useState<'Normal' | 'Rush' | 'VIP'>('Normal')
   const [category, setCategory] = useState('All items')
+  const [brandTab, setBrandTab] = useState(() => localStorage.getItem(brandTabKey) || '')
   const [search, setSearch] = useState('')
   const [note, setNote] = useState('')
   const [cart, setCart] = useState<
@@ -128,6 +135,9 @@ export default function Waiter({
   const seen = useRef(new Set<string>())
   const primed = useRef(false)
 
+  // Restaurants sharing this place: empty for a single restaurant, and then nothing about them shows.
+  const brands = brandsOf(adminData.settings)
+  const activeBrand = brands.find(brand => brand.id === brandTab) || brands[0]
   const menu = (adminData.records.menu || [])
     .filter(item => !item.archived && item.values.available === 'Available')
     .map(item => ({
@@ -137,7 +147,21 @@ export default function Waiter({
       price: Number(item.values.price),
       detail: item.values.detail,
       photo: item.values.photo,
+      brand: brandOfItem(brands, item.values)?.id,
     }))
+  // The menu and the categories of the open tab; the whole menu for a single restaurant.
+  const tabMenu = activeBrand ? menu.filter(item => item.brand === activeBrand.id) : menu
+  const categories = ['All items', ...new Set(tabMenu.map(item => item.category))]
+  const shownCategory = categories.includes(category) ? category : 'All items'
+  const shownMenu = tabMenu.filter(
+    item =>
+      (shownCategory === 'All items' || item.category === shownCategory) &&
+      (item.name + ' ' + item.category).toLowerCase().includes(search.toLowerCase())
+  )
+  // Whose dish a cart line is: by the menu item, also one that is sold out or off the menu by now.
+  const brandOfDish = new Map((adminData.records.menu || []).map(item => [Number(item.id), brandOfItem(brands, item.values)]))
+  const lineBrand = (line: { id: number; brand?: string }) =>
+    brands.find(brand => brand.id === line.brand) || brandOfDish.get(line.id) || brands[0]
   const tables = (adminData.records.tables || []).filter(item => !item.archived)
   const customers = (adminData.records.customers || []).filter(item => !item.archived)
   const messageLogs = (adminData.records.messages || []).filter(item => !item.archived)
@@ -700,6 +724,16 @@ export default function Waiter({
   const ready = orders.filter(o => o.status === 'Ready')
   const inKitchen = orders.filter(o => o.status === 'New' || o.status === 'Preparing')
   const cartTotal = cart.reduce((s, l) => s + l.price * l.qty, 0)
+  // The restaurants on the order being built: the cart, plus what the table already ordered when adding to it.
+  const cartBrands = cart.length
+    ? brands.filter(brand => [...cart, ...(appendTargetOrder?.lines || [])].some(line => lineBrand(line)?.id === brand.id))
+    : []
+  const cartMixed = cartBrands.length > 1
+  const openBrandTab = (id: string) => {
+    setBrandTab(id)
+    setCategory('All items')
+    localStorage.setItem(brandTabKey, id)
+  }
   const discountSavings = (cartTotal * activeDiscountPct) / 100
   const finalEstimatedTotal = Math.max(0, cartTotal - discountSavings)
 
@@ -1475,20 +1509,54 @@ export default function Waiter({
                 )}
 
                 <div className="waiter-search-and-cats">
+                  {activeBrand && (
+                    <div className="waiter-brands" role="tablist" aria-label="Restaurant menu">
+                      {brands.map(brand => {
+                        const on = brand.id === activeBrand.id
+                        const dishes = menu.filter(item => item.brand === brand.id).length
+                        const inCart = cart.filter(line => lineBrand(line)?.id === brand.id).reduce((sum, line) => sum + line.qty, 0)
+                        return (
+                          <button
+                            key={brand.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={on}
+                            className={'waiter-brand' + (on ? ' active' : '')}
+                            onClick={() => openBrandTab(brand.id)}
+                          >
+                            <span className="waiter-brand-logo" aria-hidden="true">
+                              {brand.logo ? <img src={brand.logo} alt="" /> : brand.name.slice(0, 1).toUpperCase()}
+                            </span>
+                            <span className="waiter-brand-name">
+                              <strong>{brand.name}</strong>
+                              <small>
+                                {dishes} {dishes === 1 ? 'dish' : 'dishes'}
+                              </small>
+                            </span>
+                            {inCart > 0 && (
+                              <span className="dish-qty-badge" aria-label={`${inCart} in this order`}>
+                                {inCart}×
+                              </span>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
                   <label className="waiter-search-box">
                     <Search size={16} />
                     <input
-                      placeholder="Search dish name or category…"
+                      placeholder={activeBrand ? `Search ${activeBrand.name}'s dishes…` : 'Search dish name or category…'}
                       value={search}
                       onChange={e => setSearch(e.target.value)}
                     />
                   </label>
                   <div className="waiter-cat-pills">
-                    {['All items', ...new Set(menu.map(i => i.category))].map(c => (
+                    {categories.map(c => (
                       <button
                         key={c}
                         type="button"
-                        className={category === c ? 'active' : ''}
+                        className={shownCategory === c ? 'active' : ''}
                         onClick={() => setCategory(c)}
                       >
                         {c}
@@ -1498,44 +1566,46 @@ export default function Waiter({
                 </div>
               </div>
 
+              {activeBrand && !shownMenu.length && (
+                <p className="waiter-menu-empty">
+                  {search.trim()
+                    ? `No dish of ${activeBrand.name} matches "${search.trim()}".`
+                    : `${activeBrand.name} has no dishes to order right now.`}
+                </p>
+              )}
+
               <div className="waiter-menu-grid">
-                {menu
-                  .filter(
-                    i =>
-                      (category === 'All items' || i.category === category) &&
-                      (i.name + ' ' + i.category).toLowerCase().includes(search.toLowerCase())
-                  )
-                  .map(item => {
-                    const inCart = cart.find(l => l.id === item.id)
-                    const stock = board.get(item.id)
-                    return (
-                      <button
-                        type="button"
-                        key={item.id}
-                        className={'waiter-dish-card ' + (inCart ? 'in-cart' : '') + (stock?.status === 'out' ? ' dish-unavailable' : '')}
-                        aria-disabled={stock?.status === 'out'}
-                        onClick={() => addToCart(item)}
-                      >
-                        <div className="waiter-dish-top">
-                          <span className="dish-cat-tag">{item.category}</span>
-                          {stock && (
-                            <span className={'dish-status-tag ' + stock.status}>
-                              {stock.status === 'out' ? 'Finished' : stock.portions ? `${stock.portions} left` : 'Low'}
-                            </span>
-                          )}
-                          {inCart && <span className="dish-qty-badge">{inCart.qty}×</span>}
-                        </div>
-                        <strong>{item.name}</strong>
-                        <small>{item.detail}</small>
-                        <div className="waiter-dish-bottom">
-                          <span className="dish-price">{money(item.price)}</span>
-                          <span className="dish-add-btn">
-                            <Plus size={15} /> Add
+                {shownMenu.map(item => {
+                  const inCart = cart.find(l => l.id === item.id)
+                  const stock = board.get(item.id)
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      className={'waiter-dish-card ' + (inCart ? 'in-cart' : '') + (stock?.status === 'out' ? ' dish-unavailable' : '')}
+                      aria-disabled={stock?.status === 'out'}
+                      onClick={() => addToCart(item)}
+                    >
+                      <div className="waiter-dish-top">
+                        <span className="dish-cat-tag">{item.category}</span>
+                        {stock && (
+                          <span className={'dish-status-tag ' + stock.status}>
+                            {stock.status === 'out' ? 'Finished' : stock.portions ? `${stock.portions} left` : 'Low'}
                           </span>
-                        </div>
-                      </button>
-                    )
-                  })}
+                        )}
+                        {inCart && <span className="dish-qty-badge">{inCart.qty}×</span>}
+                      </div>
+                      <strong>{item.name}</strong>
+                      <small>{item.detail}</small>
+                      <div className="waiter-dish-bottom">
+                        <span className="dish-price">{money(item.price)}</span>
+                        <span className="dish-add-btn">
+                          <Plus size={15} /> Add
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })}
               </div>
             </div>
 
@@ -1571,6 +1641,12 @@ export default function Waiter({
                 </div>
               )}
 
+              {cartMixed && (
+                <p className="waiter-cart-mixed" role="note">
+                  This order has dishes from {nameList(cartBrands.map(brand => brand.name))}.
+                </p>
+              )}
+
               <div className="waiter-cart-items">
                 {!cart.length ? (
                   <div className="waiter-cart-empty">
@@ -1584,6 +1660,7 @@ export default function Waiter({
                         <strong>
                           {line.priority && <Flame size={13} className="line-priority-icon" aria-hidden="true" />}
                           {line.name}
+                          {cartMixed && lineBrand(line) && <BrandChip brand={lineBrand(line)!} />}
                         </strong>
                         <small>{money(line.price)} each</small>
                         <input
@@ -1704,6 +1781,8 @@ export default function Waiter({
                   {columnOrders.map(o => {
                     const mins = elapsedMinutes(o.created, Date.now())
                     const readyCount = (o.readyItems || []).length
+                    // Whose dish each line is, only worth showing when the order mixes restaurants.
+                    const mixed = brandsOnOrder(brands, o.lines).length > 1
                     return (
                       <article className="kitchen-ticket" key={o.id}>
                         <div className="kitchen-ticket-top">
@@ -1738,6 +1817,7 @@ export default function Waiter({
                                 <span>
                                   {l.priority && <span className="line-first-tag"><Flame size={12} /> First</span>}
                                   {l.name}
+                                  {mixed && <BrandChip brand={brandOfItem(brands, { brand: l.brand })!} />}
                                   {l.modifier && <em className="kds-line-mod">{l.modifier}</em>}
                                 </span>
                                 {o.calls?.[String(l.id)] && o.status !== 'Completed' && (

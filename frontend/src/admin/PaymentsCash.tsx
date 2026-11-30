@@ -3,6 +3,8 @@ import { Banknote, Check, CreditCard, Download, Minus, Plus, Search, Smartphone,
 import { getCashBook, getShift, moveCash, refundList, subscribeRealtime, type CashMovement, type MethodTotals, type Shift, type ShiftTotals } from './service'
 import { usePayments } from './usePayments'
 import { localDate, money } from './model'
+import { brandsOf } from './brands'
+import { loadDemoWorkspace } from './demo-data'
 import type { Payment, Refund } from './payments'
 import { downloadCsv } from '../store/api'
 import '../Store.css'
@@ -11,6 +13,8 @@ import './PaymentsCash.css'
 type CashBook = { movements: CashMovement[]; cashInHandCents: number }
 type Method = Payment['method']
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'all' | 'custom'
+/** One restaurant's part of the period, when several share the place. */
+type BrandRow = { id: string; name: string; logo?: string; bills: number; salesCents: number; refundsCents: number }
 
 const CUSTOM_REASON = 'Custom reason…'
 
@@ -78,6 +82,8 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
   const [allShifts, setAllShifts] = useState(false)
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
+  // Restaurants sharing the place; empty for a single restaurant, and then nothing about them shows.
+  const [places] = useState(() => brandsOf(loadDemoWorkspace().data.settings))
 
   useEffect(() => {
     let alive = true
@@ -158,6 +164,38 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
     for (const line of lines) taxByName.set(line.name, (taxByName.get(line.name) || 0) + line.cents)
   }
   const taxTotal = [...taxByName.values()].reduce((sum, cents) => sum + cents, 0)
+
+  // Sales by restaurant: every payment carries how it divides between the restaurants on the bill, and a
+  // refund says which restaurant it came from. Bills paid before the restaurants were set up have neither.
+  const brandRows = new Map<string, BrandRow>(places.map(place => [place.id, { id: place.id, name: place.name, logo: place.logo, bills: 0, salesCents: 0, refundsCents: 0 }]))
+  const notAssigned: BrandRow = { id: '', name: 'Not assigned', bills: 0, salesCents: 0, refundsCents: 0 }
+  const brandRow = (id: string, name: string) => {
+    const row = brandRows.get(id) || { id, name, bills: 0, salesCents: 0, refundsCents: 0 }
+    brandRows.set(id, row)
+    return row
+  }
+  if (places.length) {
+    for (const p of inPeriod) {
+      for (const part of p.brands || []) {
+        const row = brandRow(part.id, part.name)
+        row.bills += 1
+        row.salesCents += part.amountCents
+      }
+      if (!p.brands?.length) {
+        notAssigned.bills += 1
+        notAssigned.salesCents += p.amountCents
+      }
+    }
+    for (const refund of refundsInPeriod) {
+      const paid = payments.find(p => p.id === refund.paymentId)?.brands || []
+      const id = refund.brand || (paid.length === 1 ? paid[0].id : '')
+      const row = id ? brandRow(id, paid.find(part => part.id === id)?.name || id) : notAssigned
+      row.refundsCents += refund.amountCents
+    }
+  }
+  const brandList = [...brandRows.values(), ...(notAssigned.bills || notAssigned.refundsCents ? [notAssigned] : [])]
+  // In the CSV: one column per restaurant, with its part of each bill.
+  const csvBrands = places.length ? [...brandRows.values()] : []
 
   const rows = inPeriod.filter(p => {
     if (method !== 'All' && p.method !== method) return false
@@ -252,6 +290,60 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
           </small>
         </div>
       </div>
+
+      {places.length > 0 && (
+        <div className="store-card pc-brands">
+          <div className="store-card-head">
+            <div>
+              <h2>Sales by restaurant</h2>
+              <small className="store-muted">
+                A bill is paid once and its money is divided between the restaurants whose dishes are on it. One cash drawer for {places.length > 2 ? 'all' : 'both'}.
+              </small>
+            </div>
+          </div>
+          <ul className="pc-brand-list">
+            {brandList.map(row => {
+              const netCents = row.salesCents - row.refundsCents
+              const share = totalCents > 0 ? Math.round((Math.max(0, netCents) / totalCents) * 100) : 0
+              return (
+                <li key={row.id || 'not-assigned'}>
+                  <div className="pc-brand-name">
+                    {row.logo && <img src={row.logo} alt="" />}
+                    <span>
+                      <strong>{row.name}</strong>
+                      {!row.id && <small>Bills paid before the restaurants were set up</small>}
+                    </span>
+                  </div>
+                  <dl className="pc-brand-figures">
+                    <div>
+                      <dt>Bills</dt>
+                      <dd>{row.bills}</dd>
+                    </div>
+                    <div>
+                      <dt>Sales</dt>
+                      <dd>{rs(row.salesCents)}</dd>
+                    </div>
+                    <div>
+                      <dt>Refunds</dt>
+                      <dd className={row.refundsCents ? 'minus' : ''}>{row.refundsCents ? '−' + rs(row.refundsCents) : rs(0)}</dd>
+                    </div>
+                    <div className="net">
+                      <dt>Net</dt>
+                      <dd>{rs(netCents)}</dd>
+                    </div>
+                  </dl>
+                  <div className="pc-brand-share">
+                    <span className="pc-brand-bar" role="img" aria-label={`${share}% of the total`}>
+                      <i style={{ width: share + '%' }} />
+                    </span>
+                    <b>{share}%</b>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       <div className="store-card pc-taxes">
         <div className="pc-taxes-head">
@@ -457,7 +549,7 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
             disabled={!rows.length}
             onClick={() =>
               downloadCsv(`payments-${period === 'all' ? 'last-3-months' : start + '-to-' + end}.csv`, [
-                ['Date', 'Bill', 'Table / takeaway', 'Method', 'Amount', 'Refunded', 'Discount', 'Tax', 'Tax details', 'Cash received', 'Change', 'Reference', 'Cashier'],
+                ['Date', 'Bill', 'Table / takeaway', 'Method', 'Amount', 'Refunded', 'Discount', 'Tax', 'Tax details', 'Cash received', 'Change', 'Reference', 'Cashier', ...csvBrands.map(brand => brand.name + ' part')],
                 ...rows.map(p => [
                   p.created,
                   p.orderId.slice(0, 6).toUpperCase(),
@@ -472,6 +564,10 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
                   p.method === 'Cash' ? p.changeCents / 100 : '',
                   p.reference,
                   p.cashier,
+                  ...csvBrands.map(brand => {
+                    const part = p.brands?.find(item => item.id === brand.id)
+                    return part ? part.amountCents / 100 : ''
+                  }),
                 ]),
               ])
             }

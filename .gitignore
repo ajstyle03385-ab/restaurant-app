@@ -18,3 +18,7 @@ live-site/.sites-runtime/
 
 # VPS install: the real restaurant data and its secrets stay on the server.
 deploy/data/
+
+# Local preview of the client version: throwaway data and test logins.
+backend/data-preview/
+backend/LOCAL-LOGIN.txt

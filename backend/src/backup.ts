@@ -80,7 +80,7 @@ export function runBackup(now = new Date(), root = dataRoot(), target = backupRo
     rmSync(working, { recursive: true, force: true })
   }
 
-  // Invoice photos never change once saved, so they are copied once, not every day.
+  // Invoice photos and employee documents never change once saved, so they are copied once, not every day.
   for (const folder of uploadFolders(root, target)) result.photos += mirrorNewFiles(folder, join(target, 'uploads', relative(root, folder)))
 
   // Drop daily copies beyond the last KEEP_DAYS.
@@ -101,7 +101,7 @@ function uploadFolders(root: string, skip: string): string[] {
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     const path = join(root, entry.name)
     if (!entry.isDirectory() || path === skip) continue
-    if (entry.name === 'store-uploads') found.push(path)
+    if (entry.name === 'store-uploads' || entry.name === 'hr-documents') found.push(path)
     else found.push(...uploadFolders(path, skip))
   }
   return found

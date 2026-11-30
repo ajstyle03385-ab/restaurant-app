@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import EmployeeDocuments from './EmployeeDocuments'
 import { Pencil, Plus, Printer, Search, UserRound, X } from 'lucide-react'
 import {
   DAYS,
@@ -505,6 +506,8 @@ function EmployeeProfileCard({ data, employee, onClose, onEdit }: { data: HrData
         <div className="store-modal" role="dialog" aria-modal="true" aria-label={'Profile ' + employee.name} onClick={onClose}>
           <div className="store-modal-body hr-profile-body" onClick={e => e.stopPropagation()}>
             {card}
+            {/* On screen only; the printed profile does not list the files. */}
+            <EmployeeDocuments employeeId={employee.id} />
             <div className="store-form-actions">
               <span className="spacer" />
               <button className="store-btn ghost" onClick={onClose}>

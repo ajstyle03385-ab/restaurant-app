@@ -25,6 +25,10 @@ This branch is the real product for a company with several restaurants. It diffe
   station also arrives as a Chrome notification.
 - **Daily backups** (backend/src/backup.ts) into `data/backups/<date>/`, 14 days kept. Copy that folder off the
   server as well. **Forgotten owner password**: `node dist/reset-password.js` (see DEPLOY.md, section 6).
+- **Employee documents** (Admin → Employees → open a profile → Documents): ID card copy, contract, photo,
+  certificates. Photos and PDFs up to 8 MB, 30 per employee, owner and managers only, kept per branch in
+  `hr-documents/` and included in the daily backup. The server accepts a file only if its content really is a
+  JPG, PNG, WebP or PDF. Code: backend/src/hr-documents.ts, frontend/src/hr/EmployeeDocuments.tsx.
 - **Sign-in page name**: `APP_NAME` on the server (default "Restaurant Manager").
 - **Install on a VPS with HTTPS**: `deploy/` (Docker Compose + Caddy), steps in DEPLOY.md section 6.
 - Attendance machines: a new machine shows as "new" in every open branch; the branch that approves it owns it.

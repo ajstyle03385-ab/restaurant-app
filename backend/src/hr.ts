@@ -1,7 +1,8 @@
 import express, { Router, type Request, type Response } from 'express'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
+import { rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
   HrError,
   canUseHr,
@@ -40,6 +41,7 @@ import {
 import { staffDatabase } from './staff-store.js'
 import { syncEmployee } from './staff-service.js'
 import { MAIN_BRANCH, branchPath, listBranches } from './branches.js'
+import { addDocument, documentCounts, getDocument, listDocuments, migrateDocuments, removeDocument, sniffDocument } from './hr-documents.js'
 
 // Each branch has its own staff register, attendance and payroll.
 const handles = new Map<string, DatabaseSync>()
@@ -51,6 +53,7 @@ function database(branch: string) {
     db = new DatabaseSync(path)
     db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;')
     migrateHr(db)
+    migrateDocuments(db)
     handles.set(branch, db)
   }
   return db
@@ -142,6 +145,83 @@ hrRouter.get('/hr/payroll', (req, res) => {
     const store = database(branchOf(req))
     const saved = getPayrolls(store).find(p => p.month === month)
     res.json(saved ? { month, status: saved.status, lines: saved.lines, finalizedAt: saved.finalizedAt, paidAt: saved.paidAt } : { month, status: 'draft', lines: computePayroll(store, month) })
+  } catch (error) {
+    fail(res, error)
+  }
+})
+
+// ---------------------------------------------------------------- employee documents (ID card, contract, photo…)
+
+/** Files sit next to the branch's HR database, in their own folder. */
+const documentDir = (branch: string) => {
+  const dir = join(dirname(branchPath(branch, 'HR_DATABASE_PATH', 'hr.sqlite')), 'hr-documents')
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+hrRouter.get('/hr/employee-documents', (req, res) => {
+  try {
+    const store = database(branchOf(req))
+    const employeeId = text(req.query.employeeId)
+    res.json(employeeId ? { documents: listDocuments(store, employeeId) } : { counts: documentCounts(store) })
+  } catch (error) {
+    fail(res, error)
+  }
+})
+
+/** The file is the request body itself; what it is (kind, title) travels in the address. */
+hrRouter.post(
+  '/hr/employee-documents/:employeeId',
+  express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], limit: '8mb' }),
+  async (req, res) => {
+    try {
+      const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+      const kind = sniffDocument(body)
+      if (!kind) throw new HrError(400, 'Only photos (JPG, PNG, WebP) and PDF files can be uploaded, up to 8 MB.')
+      const branch = branchOf(req)
+      const store = database(branch)
+      const document = addDocument(
+        store,
+        actorOf(req),
+        { employeeId: String(req.params.employeeId), kind: text(req.query.kind), title: text(req.query.title) },
+        { ...kind, size: body.length }
+      )
+      try {
+        await writeFile(join(documentDir(branch), document.fileName), body, { flag: 'wx' })
+      } catch (error) {
+        // No file, no record: a document that can not be opened must not be listed.
+        removeDocument(store, actorOf(req), document.id)
+        throw error
+      }
+      res.status(201).json({ document })
+    } catch (error) {
+      fail(res, error)
+    }
+  }
+)
+
+hrRouter.get('/hr/employee-documents/:id/file', (req, res) => {
+  try {
+    const branch = branchOf(req)
+    const document = getDocument(database(branch), String(req.params.id))
+    if (!document || !existsSync(join(documentDir(branch), document.fileName))) throw new HrError(404, 'Document not found.')
+    res.setHeader('Content-Type', document.mime)
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    // Shown in the browser (photo or PDF viewer), never run: the type was checked from the file's content.
+    res.setHeader('Content-Disposition', 'inline; filename="' + document.fileName + '"')
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.sendFile(document.fileName, { root: documentDir(branch), dotfiles: 'deny' })
+  } catch (error) {
+    fail(res, error)
+  }
+})
+
+hrRouter.post('/hr/employee-documents/:id/delete', async (req, res) => {
+  try {
+    const branch = branchOf(req)
+    const document = removeDocument(database(branch), actorOf(req), String(req.params.id))
+    await rm(join(documentDir(branch), document.fileName), { force: true })
+    res.json({ ok: true })
   } catch (error) {
     fail(res, error)
   }

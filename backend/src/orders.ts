@@ -26,6 +26,7 @@ import {
   listCashMovements,
   listShifts,
   loadState,
+  memberOrderHistory,
   openOrderCount,
   orderDatabase,
   periodTotals,
@@ -90,6 +91,27 @@ ordersRouter.get('/orders', (req, res) => {
     const since = new Date(Date.now() - Math.max(days, LIVE_DAYS) * 86_400_000).toISOString()
     const { state } = loadState(db, { since })
     res.json({ ...state, version, branch: branchOf(req) })
+  } catch {
+    res.status(503).json({ error: 'Order storage unavailable.' })
+  }
+})
+
+/**
+ * One member's orders, however old, newest first (at most 40), for the member card on the waiter, cashier and POS
+ * screens. Any signed-in staff member may ask: a waiter needs it to suggest what the guest usually has.
+ */
+ordersRouter.post('/orders/member', (req, res) => {
+  // POST, so a guest's phone and name stay out of addresses and server logs.
+  const body = (req.body || {}) as Record<string, unknown>
+  const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
+  const memberId = text(body.memberId, 40)
+  if (!memberId) {
+    res.status(400).json({ error: 'Member ID is required.' })
+    return
+  }
+  try {
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ orders: memberOrderHistory(database(req), { memberId, phone: text(body.phone, 40), name: text(body.name, 100) }) })
   } catch {
     res.status(503).json({ error: 'Order storage unavailable.' })
   }

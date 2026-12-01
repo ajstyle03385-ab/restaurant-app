@@ -407,3 +407,35 @@ export function closeShift(db: DatabaseSync, body: unknown, actor: Actor): Shift
 
 /** Orders still being cooked, served or waiting for payment. */
 export const openOrderCount = (db: DatabaseSync) => Number((db.prepare('SELECT COUNT(*) AS n FROM orders WHERE open = 1').get() as { n: number }).n)
+
+/** 0300 1234567 and +92 300 1234567 are the same phone (the screens use the same rule in admin/members.ts). */
+const phoneKey = (phone?: string) => {
+  const digits = (phone || '').replace(/\D/g, '')
+  return digits.startsWith('0') && digits.length === 11 ? '92' + digits.slice(1) : digits
+}
+
+/**
+ * Every order a member ever placed, newest first, however old: the screens only carry the last few days, so a
+ * member card asks for this to show what the guest usually eats. An order that carries the Member ID belongs to
+ * that member only; orders taken before the customer was linked are matched by phone or name.
+ */
+export function memberOrderHistory(db: DatabaseSync, member: { memberId: string; phone?: string; name?: string }, limit = 40): Order[] {
+  const name = (member.name || '').trim().toLowerCase()
+  const phone = phoneKey(member.phone)
+  const rows = db
+    .prepare(
+      `SELECT data FROM orders
+       WHERE json_extract(data, '$.customerId') = ?
+          OR (COALESCE(json_extract(data, '$.customerId'), '') = ''
+              AND (COALESCE(json_extract(data, '$.customerPhone'), '') <> '' OR LOWER(TRIM(COALESCE(json_extract(data, '$.customerName'), ''))) = ?))
+       ORDER BY created DESC, rowid DESC`
+    )
+    .all(member.memberId, name || '\u0000')
+  return parseRows<Order>(rows)
+    .filter(order => {
+      if (order.customerId) return order.customerId === member.memberId
+      if (phone && phoneKey(order.customerPhone) === phone) return true
+      return Boolean(name) && (order.customerName || '').trim().toLowerCase() === name
+    })
+    .slice(0, limit)
+}

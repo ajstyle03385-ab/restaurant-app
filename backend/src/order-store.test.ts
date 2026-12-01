@@ -9,6 +9,7 @@ import {
   listCashMovements,
   listShifts,
   loadState,
+  memberOrderHistory,
   migrateOrderStore,
   openOrderCount,
   periodTotals,
@@ -63,7 +64,7 @@ test('each change writes only its own rows and raises the version', () => {
   assert.equal(stateVersion(db), 2)
 
   // A refused action leaves no trace.
-  assert.throws(() => withState(db, { ids: [a.id] }, state => payOrder(state, a.id, { method: 'Cash', received: '30' }, cashier)), ServiceError)
+  assert.throws(() => withState(db, { ids: [a.id] }, state => payOrder(state, a.id, { method: 'Cash', received: '1' }, cashier)), ServiceError)
   assert.equal(stateVersion(db), 2)
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM payments').get() as { n: number }).n, 0)
 
@@ -201,4 +202,25 @@ test('two branches never see each other\'s orders or money', () => {
   assert.equal(cashInHandCents(bonewi), 2450)
   assert.equal(cashInHandCents(pave), 2450)
   assert.equal(loadState(pave, { since: '' }).state.orders[0].table, '07')
+})
+
+test("a member's orders are found however old: by Member ID, or by phone or name before they were linked", () => {
+  const db = fresh()
+  const place = (extra: Record<string, string>, dish: string, created: string) => {
+    const data = { ...input(), ...extra, lines: [{ id: 1, name: dish, price: 5, qty: 1 }] }
+    withState(db, { ids: [data.id] }, state => createOrder(state, data, waiter))
+    db.prepare('UPDATE orders SET created = ? WHERE id = ?').run(created, data.id)
+    return data.id
+  }
+  const old = place({ customerId: 'MEM-1001', customerName: 'Ahmed Khan' }, 'Karahi', '2026-01-05T10:00:00.000Z')
+  const recent = place({ customerId: 'MEM-1001', customerName: 'Ahmed Khan' }, 'Biryani', '2026-11-20T10:00:00.000Z')
+  const byPhone = place({ customerName: 'Walk-in', customerPhone: '0300 1234567' }, 'Tea', '2026-03-01T10:00:00.000Z')
+  place({ customerId: 'MEM-1002', customerName: 'Ahmed Khan' }, 'Burger', '2026-11-21T10:00:00.000Z')
+  place({ customerName: 'Sara Ali' }, 'Pasta', '2026-11-22T10:00:00.000Z')
+
+  assert.equal(loadState(db).state.orders.length, 5, 'still open, so all in the live list')
+  const found = memberOrderHistory(db, { memberId: 'MEM-1001', phone: '+92 300 1234567', name: 'Ahmed Khan' })
+  assert.deepEqual(found.map(order => order.id), [recent, byPhone, old], 'newest first; the other Ahmed Khan (MEM-1002) is not his')
+  assert.deepEqual(memberOrderHistory(db, { memberId: 'MEM-1001' }, 1).map(order => order.id), [recent])
+  assert.equal(memberOrderHistory(db, { memberId: 'MEM-9999', name: 'Sara Ali' }).length, 1, 'matched by name')
 })

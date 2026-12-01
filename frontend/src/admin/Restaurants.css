@@ -314,3 +314,38 @@
     flex: 1 1 auto;
   }
 }
+
+/* ---------- Colour of the restaurant's menu tab ---------- */
+.restaurant-colors {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.restaurant-colors legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.restaurant-colors > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.restaurant-color {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+
+.restaurant-color.on {
+  box-shadow: 0 0 0 2px var(--text);
+}

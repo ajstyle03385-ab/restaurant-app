@@ -435,9 +435,9 @@ export default function Cashier({
   const paidOrderIds = new Set(payments.map(p => p.orderId))
   const active = orders.filter(order => order.status !== 'Completed')
   const billRequestedOrders = orders.filter(order => order.billRequested && !paidOrderIds.has(order.id))
-  const readyUnpaidOrders = orders.filter(
-    order => ['Ready', 'Completed'].includes(order.status) && !paidOrderIds.has(order.id)
-  )
+  // Takeaway guests pay when they order, so their bill does not wait for the kitchen.
+  const billable = (order: Order) => ['Ready', 'Completed'].includes(order.status) || order.mode === 'Takeaway'
+  const readyUnpaidOrders = orders.filter(order => billable(order) && !paidOrderIds.has(order.id))
   const today = localDate(new Date().toISOString())
   const todaysOrders = orders.filter(order => localDate(order.created) === today)
   const activeBookingsCount = reservations.filter(r => r.values.status === 'Booked').length
@@ -465,7 +465,7 @@ export default function Cashier({
           : filter === 'Bill Requested'
           ? Boolean(order.billRequested && !paidOrderIds.has(order.id))
           : filter === 'Unpaid Ready/Served'
-          ? ['Ready', 'Completed'].includes(order.status) && !paidOrderIds.has(order.id)
+          ? billable(order) && !paidOrderIds.has(order.id)
           : filter === 'Paid'
           ? paidOrderIds.has(order.id)
           : order.status === filter
@@ -1109,7 +1109,7 @@ export default function Cashier({
                         )}
                       </div>
 
-                      <MemberOrders orders={past} />
+                      <MemberOrders orders={past} customer={c} />
 
                       <div className="crm-card-actions">
                         <button
@@ -1362,7 +1362,7 @@ export default function Cashier({
                           <div className="cashier-row-actions">
                             <button
                               className="counter-bill-button"
-                              disabled={!!error || !['Ready', 'Completed'].includes(order.status)}
+                              disabled={!!error}
                               onClick={() => setBill(order)}
                             >
                               {isPaid ? 'View / print receipt' : 'Pay / print bill'}

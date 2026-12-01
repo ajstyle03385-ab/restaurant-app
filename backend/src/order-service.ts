@@ -721,9 +721,8 @@ export function payOrder(state: State, id: string, body: unknown, actor: Actor):
   }).parse(body)
   const order = state.orders.find(o => o.id === id)
   if (!order) throw new ServiceError(404, 'Order not found.')
-  if (!['Ready', 'Completed'].includes(order.status)) {
-    throw new ServiceError(409, 'Kitchen must mark this order ready before billing.')
-  }
+  // Billing does not wait for the kitchen: takeaway guests pay when they order, and a table may ask for its bill
+  // at any time. Paying leaves the kitchen status alone, and a paid order takes no more items.
   if (state.payments.some(p => p.orderId === id)) {
     throw new ServiceError(409, 'This order is already paid. Reopen its receipt.')
   }

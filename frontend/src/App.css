@@ -534,6 +534,14 @@
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+.pos-bill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+}
 
 /* ---------- Order panel ---------- */
 .pos-order {

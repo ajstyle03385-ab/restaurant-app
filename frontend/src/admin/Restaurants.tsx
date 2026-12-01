@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ClipboardList, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Brand, Entry } from './model'
-import { brandOfItem, newBrandId } from './brands'
+import { BRAND_COLORS, brandOfItem, brandStyle, newBrandId } from './brands'
 import LogoPicker from './LogoPicker'
 import './Restaurants.css'
 
@@ -9,8 +9,8 @@ import './Restaurants.css'
 const MOST = 6
 
 /** The form's fields. An empty id means a restaurant that is being added. */
-type Draft = { id: string; name: string; logo: string; address: string; phone: string; receiptFooter: string }
-const blank: Draft = { id: '', name: '', logo: '', address: '', phone: '', receiptFooter: '' }
+type Draft = { id: string; name: string; logo: string; address: string; phone: string; receiptFooter: string; color: string }
+const blank: Draft = { id: '', name: '', logo: '', address: '', phone: '', receiptFooter: '', color: '' }
 
 const initials = (name: string) =>
   name
@@ -71,6 +71,7 @@ export default function Restaurants({
       address: draft.address.trim() || undefined,
       phone: draft.phone.trim() || undefined,
       receiptFooter: draft.receiptFooter.trim() || undefined,
+      color: draft.color || undefined,
     }
     const next = draft.id
       ? brands.map(brand => (brand.id === draft.id ? { id: brand.id, ...details } : brand))
@@ -127,6 +128,27 @@ export default function Restaurants({
           />
         </label>
       </div>
+      <fieldset className="restaurant-colors">
+        <legend>Colour of its menu tab</legend>
+        <div role="radiogroup" aria-label="Colour of its menu tab">
+          {BRAND_COLORS.map(color => {
+            const on = (draft.color || BRAND_COLORS[0].value) === color.value
+            return (
+              <button
+                key={color.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={'restaurant-color' + (on ? ' on' : '')}
+                style={{ background: color.value }}
+                title={color.name}
+                aria-label={color.name}
+                onClick={() => setDraft(current => (current ? { ...current, color: color.value === BRAND_COLORS[0].value ? '' : color.value } : current))}
+              />
+            )
+          })}
+        </div>
+      </fieldset>
       <LogoPicker
         logo={draft.logo}
         onChange={logo => setDraft(current => (current ? { ...current, logo } : current))}
@@ -217,7 +239,7 @@ export default function Restaurants({
             return (
               <li key={brand.id}>
                 <div className="restaurant-row">
-                  <span className={'restaurant-logo' + (brand.logo ? ' has-logo' : '')} aria-hidden="true">
+                  <span className={'restaurant-logo' + (brand.logo ? ' has-logo' : '')} style={brandStyle(brand)} aria-hidden="true">
                     {brand.logo ? <img src={brand.logo} alt="" /> : initials(brand.name)}
                   </span>
                   <div className="restaurant-row-main">
@@ -253,6 +275,7 @@ export default function Restaurants({
                           address: brand.address || '',
                           phone: brand.phone || '',
                           receiptFooter: brand.receiptFooter || '',
+                          color: brand.color || '',
                         })
                       }
                     >

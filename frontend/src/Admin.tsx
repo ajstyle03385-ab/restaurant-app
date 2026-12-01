@@ -410,16 +410,14 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                     <ArrowRight size={14} />
                   </button>
                 )}
-                {['Ready', 'Completed'].includes(order.status) && (
-                  <button
-                    type="button"
-                    className="primary admin-bill-btn"
-                    onClick={() => setBillOrder(order)}
-                  >
-                    <ReceiptText size={14} />
-                    {isPaid ? 'Receipt' : 'Settle Bill'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="primary admin-bill-btn"
+                  onClick={() => setBillOrder(order)}
+                >
+                  <ReceiptText size={14} />
+                  {isPaid ? 'Receipt' : 'Settle Bill'}
+                </button>
               </div>
             </article>
           )

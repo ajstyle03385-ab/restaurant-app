@@ -36,3 +36,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.brand-chip.colored {
+  background: var(--brand-soft-2);
+  color: var(--brand-strong);
+}

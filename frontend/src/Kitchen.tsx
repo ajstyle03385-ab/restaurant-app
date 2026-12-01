@@ -204,7 +204,7 @@ export default function Kitchen({ management = false, userId }: { management?: b
         const waiting = updated ? orderTickets(updated).filter(item => item.status !== 'Ready').map(item => item.name) : []
         setNotice(
           !waiting.length
-            ? `Order ${label} marked READY! Waiter alerted & Cashier billing unlocked.`
+            ? `Order ${label} marked READY! Waiter alerted.`
             : ticket.serveNow
             ? `${ticket.name} ready for ${label}. Waiter alerted to serve it now.`
             : `${ticket.name} ready for ${label}. Waiting for ${waiting.join(', ')} before the waiter is called.`

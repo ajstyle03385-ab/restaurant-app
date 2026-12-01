@@ -37,3 +37,35 @@ export function memberOrders(orders: Order[], customer: Entry): Order[] {
     })
     .sort((a, b) => b.created.localeCompare(a.created))
 }
+
+export type UsualDish = { name: string; qty: number; times: number }
+
+/**
+ * What a member usually eats: dishes by how many they have had over all their orders, most first; on a tie the
+ * one they had most recently comes first. `orders` newest first (see memberOrders).
+ */
+export function usualDishes(orders: Order[], most = 4): UsualDish[] {
+  const dishes = new Map<string, UsualDish & { last: number }>()
+  orders.forEach((order, index) => {
+    for (const line of order.lines) {
+      const key = line.name.trim().toLowerCase()
+      if (!key) continue
+      const dish = dishes.get(key) || { name: line.name.trim(), qty: 0, times: 0, last: index }
+      dish.qty += line.qty
+      dish.times += 1
+      dish.last = Math.min(dish.last, index)
+      dishes.set(key, dish)
+    }
+  })
+  return [...dishes.values()]
+    .sort((a, b) => b.qty - a.qty || a.last - b.last)
+    .slice(0, most)
+    .map(({ name, qty, times }) => ({ name, qty, times }))
+}
+
+/** Both lists together, each order once, newest first: the screen's own (freshest) copy wins. */
+export function mergeOrders(local: Order[], server: Order[]): Order[] {
+  const byId = new Map(server.map(order => [order.id, order]))
+  for (const order of local) byId.set(order.id, order)
+  return [...byId.values()].sort((a, b) => b.created.localeCompare(a.created))
+}

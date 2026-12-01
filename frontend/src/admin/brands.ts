@@ -1,4 +1,29 @@
+import type { CSSProperties } from 'react'
 import type { AdminData, Brand } from './model'
+
+/** Colours a restaurant's menu tab and name tags can take; each is dark enough for white text on it. */
+export const BRAND_COLORS = [
+  { name: 'Maroon', value: '#8b1e3f' },
+  { name: 'Green', value: '#1e7a46' },
+  { name: 'Blue', value: '#1f5fa8' },
+  { name: 'Orange', value: '#b45309' },
+  { name: 'Purple', value: '#6b3fa0' },
+  { name: 'Teal', value: '#0f766e' },
+] as const
+
+/**
+ * The restaurant's own colour for one element and everything in it: the screens' styles read --brand and its
+ * soft tints, so setting them here recolours a tab, logo or chip. Nothing when the restaurant has no colour.
+ */
+export function brandStyle(brand: Pick<Brand, 'color'> | undefined): CSSProperties | undefined {
+  if (!brand?.color) return undefined
+  return {
+    '--brand': brand.color,
+    '--brand-strong': `color-mix(in srgb, ${brand.color} 80%, black)`,
+    '--brand-soft': `color-mix(in srgb, ${brand.color} 9%, white)`,
+    '--brand-soft-2': `color-mix(in srgb, ${brand.color} 20%, white)`,
+  } as CSSProperties
+}
 
 /**
  * Restaurants sharing one place ("brands"): the same tables, waiters, kitchen and cash drawer, each with its

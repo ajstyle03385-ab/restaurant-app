@@ -784,3 +784,76 @@
   .session-branch-name { max-width: 110px; }
   .session-branch { max-width: 120px; }
 }
+
+/* ---------- Strip asking to turn on Chrome notifications on this device (NotifyBanner.tsx) ---------- */
+.notify-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 16px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--fs-sm);
+}
+
+.notify-banner.blocked,
+.notify-banner.insecure {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.notify-banner > svg {
+  flex-shrink: 0;
+}
+
+.notify-banner-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notify-banner-text strong {
+  color: var(--text);
+}
+
+.notify-banner-text span {
+  color: var(--text-2);
+}
+
+.notify-banner code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+.notify-banner-on {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.notify-banner-close {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}

@@ -36,7 +36,6 @@ test('tablet to kitchen to ready, served and cashier payment uses authoritative 
   assert.equal(order.waiterId, waiter.id)
   createOrder(state, data, waiter)
   assert.equal(state.orders.length, 1)
-  assert.throws(() => payOrder(state, order.id, { method: 'Cash', received: '30' }, cashier), ServiceError)
   assert.throws(() => advanceOrder(state, order.id, { expected: 'New' }, waiter), ServiceError)
   advanceOrder(state, order.id, { expected: 'New' }, kitchen)
   assert.throws(() => advanceOrder(state, order.id, { expected: 'New' }, kitchen), ServiceError)
@@ -52,6 +51,25 @@ test('tablet to kitchen to ready, served and cashier payment uses authoritative 
   assert.ok(order.servedAt)
   assert.equal(order.status, 'Completed')
   assert.equal(receipt.order.status, 'Ready')
+})
+
+test('a bill can be paid and printed before the kitchen is done, and the kitchen carries on', () => {
+  const state: State = { orders: [], payments: [] }
+  const takeaway = createOrder(state, { ...input(), mode: 'Takeaway', table: '' }, waiter)
+  const receipt = payOrder(state, takeaway.id, { method: 'Cash', received: '30' }, cashier)
+  assert.equal(receipt.amountCents, 2450)
+  assert.equal(takeaway.status, 'New')
+  advanceOrder(state, takeaway.id, { expected: 'New' }, kitchen)
+  advanceOrder(state, takeaway.id, { expected: 'Preparing' }, kitchen)
+  assert.equal(takeaway.status, 'Ready')
+  assert.throws(() => addItemsToOrder(state, takeaway.id, { lines: [{ id: 1, name: 'Burger', price: 12.25, qty: 1 }] }, waiter), ServiceError)
+
+  const table = createOrder(state, input(), waiter)
+  requestOrderBill(state, table.id, { requested: true }, waiter)
+  assert.equal(table.billRequested, true)
+  payOrder(state, table.id, { method: 'Card', received: '' }, cashier)
+  assert.equal(table.status, 'New')
+  assert.equal(table.billRequested, false)
 })
 
 test('kitchen rings the bell for one finished dish so the waiter takes it now', () => {
@@ -318,7 +336,6 @@ test('kitchen stations: each station moves only its own ticket and the order is 
   advanceOrder(state, order.id, { expected: 'Preparing', station: 'st-bar' }, kitchen, changes)
   assert.deepEqual(changes, [{ station: 'st-bar', name: 'Bar', status: 'Ready', serveNow: true }])
   assert.equal(order.status, 'Preparing', 'drinks are ready but the food is not')
-  assert.throws(() => payOrder(state, order.id, { method: 'Cash', received: '100' }, cashier), ServiceError)
 
   // Waiter collects the drinks early; the order itself is not served yet.
   assert.throws(() => advanceOrder(state, order.id, { expected: 'Ready' }, waiter), (e: ServiceError) => e.status === 409)

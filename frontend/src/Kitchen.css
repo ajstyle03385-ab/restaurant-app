@@ -2580,6 +2580,39 @@
   border-top: 1px solid var(--line);
 }
 
+/* What the member usually eats, worked out from every order they placed. */
+.crm-usual {
+  margin-bottom: 12px;
+  font-size: var(--fs-sm);
+}
+
+.crm-usual > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--text);
+}
+
+.crm-usual-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crm-usual-dish {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.crm-usual-dish b {
+  font-variant-numeric: tabular-nums;
+}
+
 .crm-past-head {
   display: flex;
   align-items: center;

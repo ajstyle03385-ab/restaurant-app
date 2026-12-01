@@ -73,6 +73,8 @@ export const brandSchema = z.object({
   phone: z.string().max(40).optional(),
   /** Last line on this restaurant's bills. */
   receiptFooter: z.string().max(160).optional(),
+  /** Colour of its menu tab and name tags, as #rrggbb. Unset: the app's own colour. */
+  color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
 })
 export type Brand = z.infer<typeof brandSchema>
 export const settingsSchema = z.object({ name: z.string().trim().min(1).max(100), phone: z.string().max(40), address: z.string().max(250), tagline: z.string().max(80).optional(), /** Logo as a small image (data URL), shown in the top bar and printed on bills. */ logo: z.string().max(400_000).optional(), /** Last line on printed bills, e.g. "Thank you, come again". */ receiptFooter: z.string().max(160).optional(), timeZone: z.enum(TIME_ZONES).default('Asia/Karachi'), currency: z.literal('PKR').optional(), taxes: z.array(taxPresetSchema).max(10).optional(), stations: z.array(stationSchema).max(20).optional(), brands: z.array(brandSchema).max(6).optional() })

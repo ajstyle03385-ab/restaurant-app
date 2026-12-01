@@ -164,6 +164,15 @@ export async function refreshOrders(): Promise<Order[]> {
   return orders
 }
 
+/**
+ * One member's orders however old, newest first (at most 40). The screens only hold the last few days, so the
+ * member card asks for this to show everything the guest has had.
+ */
+export async function fetchMemberOrders(member: { memberId: string; phone?: string; name?: string }): Promise<Order[]> {
+  const data = await serviceRequest('orders/member', member)
+  return orderListSchema.parse(data.orders)
+}
+
 let refundCache: Refund[] = []
 /** Refunds as of the last refresh. Changes are announced with the "restaurant-payments-changed" event. */
 export const refundList = () => refundCache

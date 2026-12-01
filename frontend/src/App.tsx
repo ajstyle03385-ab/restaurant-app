@@ -1,11 +1,13 @@
 import { refreshOrders, sendToKitchen, subscribeRealtime } from './admin/service'
 import { useRef, useEffect, useState } from 'react'
 import { usePayments } from './admin/usePayments'
+import Billing from './Billing'
 import { money, initialData, type Order } from './admin/model'
 import { loadDemoWorkspace } from './admin/demo-data'
 import { bookingsForTable, bookingSuffix } from './admin/bookings'
 import {
   ArrowRight,
+  ReceiptText,
   Beef,
   ChefHat,
   ClipboardList,
@@ -32,7 +34,7 @@ import {
 } from 'lucide-react'
 import './App.css'
 import { availabilityMap, useAvailability } from './admin/availability'
-import { brandOfItem, brandsOf } from './admin/brands'
+import { brandOfItem, brandStyle, brandsOf } from './admin/brands'
 
 type Line = Order['lines'][number]
 
@@ -56,8 +58,18 @@ const CATEGORY_ICONS: [RegExp, LucideIcon][] = [
 const categoryIcon = (name: string): LucideIcon =>
   name === ALL ? LayoutGrid : CATEGORY_ICONS.find(([pattern]) => pattern.test(name))?.[1] || Utensils
 
-export default function App() {
+/** POS screen. People who settle bills (cashier, manager, owner) can also take payment and print a bill here. */
+export default function App({
+  cashierName = 'Cashier',
+  canBill = false,
+  management = false,
+}: {
+  cashierName?: string
+  canBill?: boolean
+  management?: boolean
+}) {
   const { payments } = usePayments()
+  const [bill, setBill] = useState<Order | null>(null)
   const board = availabilityMap(useAvailability())
   const [adminData, setAdminData] = useState(initialData)
   const menu = (adminData.records.menu || [])
@@ -271,7 +283,7 @@ export default function App() {
                 {brands.map(brand => {
                   const inCart = lines.filter(line => lineBrand(line.id)?.id === brand.id).reduce((sum, line) => sum + line.qty, 0)
                   return (
-                    <button key={brand.id} role="tab" aria-selected={activeBrand?.id === brand.id} className={'pos-brand' + (activeBrand?.id === brand.id ? ' on' : '')} onClick={() => openBrand(brand.id)}>
+                    <button key={brand.id} role="tab" aria-selected={activeBrand?.id === brand.id} style={brandStyle(brand)} className={'pos-brand' + (activeBrand?.id === brand.id ? ' on' : '')} onClick={() => openBrand(brand.id)}>
                       <span className="pos-brand-logo">{brand.logo ? <img src={brand.logo} alt="" /> : brand.name.slice(0, 1).toUpperCase()}</span>
                       <span className="pos-brand-name">
                         <strong>{brand.name}</strong>
@@ -387,6 +399,11 @@ export default function App() {
                     <span>{payments.some(p => p.orderId === order.id) ? 'Paid' : order.billRequested ? 'Bill requested' : 'Unpaid'}</span>
                     <strong>{money(order.total)}</strong>
                   </div>
+                  {canBill && (
+                    <button type="button" className="pos-primary pos-bill" onClick={() => setBill(order)}>
+                      <ReceiptText size={16} /> {payments.some(p => p.orderId === order.id) ? 'View / print receipt' : 'Pay / print bill'}
+                    </button>
+                  )}
                 </article>
               ))
             )}
@@ -548,6 +565,15 @@ export default function App() {
         </span>
       </button>
       <div className="pos-scrim" onClick={() => setCartOpen(false)} aria-hidden="true" />
+      {bill && (
+        <Billing
+          order={bill}
+          cashier={cashierName}
+          canRefund={management}
+          onClose={() => setBill(null)}
+          onPaid={async () => setOrders(await refreshOrders())}
+        />
+      )}
     </div>
   )
 }

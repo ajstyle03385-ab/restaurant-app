@@ -72,7 +72,7 @@ import MemberOrders from './admin/MemberOrders'
 import { memberOrders, type NewMemberValues } from './admin/members'
 import './Kitchen.css'
 import { availabilityMap, useAvailability } from './admin/availability'
-import { brandOfItem, brandsOf, brandsOnOrder } from './admin/brands'
+import { brandOfItem, brandStyle, brandsOf, brandsOnOrder } from './admin/brands'
 import BrandChip from './admin/BrandChip'
 
 const QUICK_MODIFIERS = ['Less spicy', 'Extra spicy', 'No onions', 'No garlic', 'Sauce on side', 'Kids portion', 'Serve first']
@@ -1012,6 +1012,7 @@ export default function Waiter({
                       {/* EVERY SAVED ORDER OF THIS MEMBER, NEWEST FIRST */}
                       <MemberOrders
                         orders={past}
+                        customer={c}
                         action={
                           past[0] && (
                             <button
@@ -1242,16 +1243,14 @@ export default function Waiter({
                           >
                             + Add Items
                           </button>
-                          {(hasReady || hasServed) && (
-                            <button
-                              type="button"
-                              className={'waiter-bill-btn ' + (primaryOrder.billRequested ? 'requested' : '')}
-                              onClick={() => void requestBill(primaryOrder)}
-                            >
-                              <ReceiptText size={13} />
-                              {primaryOrder.billRequested ? 'Bill Requested ✓' : 'Send to Cashier'}
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className={'waiter-bill-btn ' + (primaryOrder.billRequested ? 'requested' : '')}
+                            onClick={() => void requestBill(primaryOrder)}
+                          >
+                            <ReceiptText size={13} />
+                            {primaryOrder.billRequested ? 'Bill Requested ✓' : 'Send to Cashier'}
+                          </button>
                         </>
                       )}
                     </div>
@@ -1408,6 +1407,7 @@ export default function Waiter({
 
                         <MemberOrders
                           orders={customerPastOrders}
+                          customer={selectedCustomer}
                           empty="First visit! Orders will be saved here from now on."
                           action={
                             customerPastOrders[0] && (
@@ -1522,6 +1522,7 @@ export default function Waiter({
                             role="tab"
                             aria-selected={on}
                             className={'waiter-brand' + (on ? ' active' : '')}
+                            style={brandStyle(brand)}
                             onClick={() => openBrandTab(brand.id)}
                           >
                             <span className="waiter-brand-logo" aria-hidden="true">
@@ -1895,18 +1896,16 @@ export default function Waiter({
                             </button>
                           )}
 
-                          {(status === 'Ready' || status === 'Completed') && (
-                            <button
-                              type="button"
-                              className={'waiter-bill-btn ' + (o.billRequested ? 'requested' : '')}
-                              onClick={() => void requestBill(o)}
-                            >
-                              <CreditCard size={15} />
-                              <span>
-                                {o.billRequested ? 'Bill Requested at Cashier ✓' : 'Request Bill at Cashier'}
-                              </span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className={'waiter-bill-btn ' + (o.billRequested ? 'requested' : '')}
+                            onClick={() => void requestBill(o)}
+                          >
+                            <CreditCard size={15} />
+                            <span>
+                              {o.billRequested ? 'Bill Requested at Cashier ✓' : 'Request Bill at Cashier'}
+                            </span>
+                          </button>
 
                           <button
                             type="button"

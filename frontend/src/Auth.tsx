@@ -29,6 +29,7 @@ import Cashier from './Cashier'
 import Manager from './Manager'
 import Store from './Store'
 import AvailabilityBoard from './admin/AvailabilityBoard'
+import NotifyBanner from './NotifyBanner'
 import HrKiosk from './hr/HrKiosk'
 import {
   subscribeRealtime,
@@ -746,6 +747,7 @@ function AuthenticatedApp() {
           </div>
         </div>
         <AvailabilityBoard role={user.role} />
+        <NotifyBanner on={canNotify} onEnabled={() => setCanNotify(true)} />
         {liveToast && (
           <div
             className={'realtime-toast toast-' + liveToast.type.replace(':', '-') + ' tone-' + alertTone(liveToast)}
@@ -787,7 +789,17 @@ function AuthenticatedApp() {
         element={!user ? <Navigate to="/login" replace /> : ['owner', 'manager'].includes(user.role) ? <HrKiosk /> : <Navigate to={homes[user.role]} replace />}
       />
       <Route path="/store" element={protect(['owner', 'manager', 'store'], <Store />)} />
-      <Route path="/pos"element={protect(['owner', 'manager', 'cashier', 'waiter'], <App />)} />
+      <Route
+        path="/pos"
+        element={protect(
+          ['owner', 'manager', 'cashier', 'waiter'],
+          <App
+            cashierName={user?.name}
+            canBill={user?.role !== 'waiter'}
+            management={user?.role === 'owner' || user?.role === 'manager'}
+          />
+        )}
+      />
       <Route path="/admin" element={protect(['owner', 'manager'], <Admin role={user?.role === 'owner' ? 'owner' : 'manager'} />)} />
       <Route
         path="/waiter"

@@ -270,8 +270,26 @@ export async function syncWorkspaceToServer(workspace: AdminData): Promise<void>
   }
 }
 
+const deviceKey = 'restaurant-device-name'
+/**
+ * This tablet's or PC's own name ("Tablet 3", "Counter PC"), kept in this browser. It travels with every order
+ * sent from here, so the owner can see which device an order came from. A new device names itself once.
+ */
+export function deviceName(): string {
+  let name = localStorage.getItem(deviceKey) || ''
+  if (!name) {
+    name = 'Device-' + Math.random().toString(36).slice(2, 6).toUpperCase()
+    localStorage.setItem(deviceKey, name)
+  }
+  return name
+}
+export function setDeviceName(name: string) {
+  const clean = name.trim().slice(0, 40)
+  if (clean) localStorage.setItem(deviceKey, clean)
+}
+
 export async function sendToKitchen(order: Order) {
-  await serviceRequest('orders', order)
+  await serviceRequest('orders', { ...order, device: deviceName() })
   return refreshOrders()
 }
 

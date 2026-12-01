@@ -117,6 +117,9 @@ export const orderSchema = z.object({
   status: z.enum(['New', 'Preparing', 'Ready', 'Completed']),
   waiterId: z.string().optional(),
   waiterName: z.string().optional(),
+  /** Role of the person who sent the order, and the name of the device it was sent from. */
+  waiterRole: z.string().optional(),
+  device: z.string().optional(),
   preparingAt: z.string().optional(),
   readyAt: z.string().optional(),
   servedAt: z.string().optional(),

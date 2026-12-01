@@ -28,6 +28,7 @@ import TableBookingBadge from './TableBookingBadge'
 import TableTimer from './TableTimer'
 import { bookingsForTable } from './bookings'
 import TopDishes from './TopDishes'
+import OrderSources from './OrderSources'
 import { CancelledOrdersPanel } from './CancelOrder'
 
 export default function Overview({
@@ -587,6 +588,8 @@ export default function Overview({
           />
 
           <CancelledOrdersPanel />
+
+          <OrderSources orders={orders} />
         </div>
 
         {/* RIGHT SIDEBAR: OWNER ACTION CENTER */}

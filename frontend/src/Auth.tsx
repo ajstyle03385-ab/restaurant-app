@@ -38,11 +38,14 @@ import {
   setSession,
   claimBranchCache,
   switchBranch,
+  deviceName,
+  setDeviceName,
   type RealtimeEvent,
 } from './admin/service'
 import { loadDemoWorkspace, setSampleData } from './admin/demo-data'
 import { MAIN_STATION, assignedStations, savedStations } from './admin/stations'
 import './Auth.css'
+import './admin/OrderSources.css'
 
 type Role = 'owner' | 'manager' | 'cashier' | 'waiter' | 'kitchen' | 'store'
 type User = { hosted?: boolean; id: string; name: string; role: Role; branch?: string }
@@ -685,6 +688,10 @@ function AuthenticatedApp() {
                       ×
                     </button>
                   </div>
+                  <label className="session-device">
+                    This device (shown on the orders sent from it)
+                    <input maxLength={40} defaultValue={deviceName()} placeholder="e.g. Tablet 1, Counter PC" onBlur={event => setDeviceName(event.target.value)} />
+                  </label>
                   {!canNotify && typeof Notification !== 'undefined' && (
                     <button type="button" className="session-notify" onClick={() => void turnOnNotifications()}>
                       <BellRing size={16} /> Turn on notifications on this device

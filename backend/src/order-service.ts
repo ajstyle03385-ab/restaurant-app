@@ -19,6 +19,8 @@ export const orderInput = z.object({
   lines: z.array(orderLineInput).min(1).max(100),
   priority: z.enum(['Normal', 'Rush', 'VIP']).optional(),
   guests: z.number().int().min(1).max(50).optional(),
+  /** Name of the tablet or PC the order was sent from, as set on that device. */
+  device: z.string().trim().max(40).optional(),
   customerId: z.string().max(40).optional(),
   customerName: z.string().max(100).optional(),
   customerPhone: z.string().max(40).optional(),
@@ -57,6 +59,8 @@ export type Order = Omit<z.infer<typeof orderInput>, 'lines'> & {
   status: 'New' | 'Preparing' | 'Ready' | 'Completed'
   waiterId: string
   waiterName: string
+  /** Role of the person who sent the order (waiter, cashier, manager, owner). */
+  waiterRole?: string
   preparingAt?: string
   readyAt?: string
   servedAt?: string
@@ -447,6 +451,7 @@ export function createOrder(state: State, body: unknown, actor: Actor, soldOut: 
     status: 'New',
     waiterId: actor.id,
     waiterName: actor.name,
+    waiterRole: actor.role,
     readyItems: [],
     billRequested: false,
   }

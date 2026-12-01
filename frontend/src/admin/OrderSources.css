@@ -1,0 +1,86 @@
+/* "Who sent each order": a plain table that scrolls inside its card on narrow screens. */
+.order-sources-search {
+  height: var(--tap);
+  width: min(260px, 100%);
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.order-sources-wrap {
+  overflow-x: auto;
+}
+.order-sources-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.order-sources-table th {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.order-sources-table td {
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+.order-sources-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.order-sources-id {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.order-sources-role {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.order-sources-device {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.order-sources-none {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+/* The device's own name, in the bell menu of the top bar. */
+.session-device {
+  display: grid;
+  gap: 4px;
+  margin: 10px 12px 0;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.session-device input {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}

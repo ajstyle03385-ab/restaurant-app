@@ -44,6 +44,9 @@ This branch is the real product for a company with several restaurants. It diffe
   today / 7 days / 30 days / 3 months: orders, guests, dishes, net sales and share, average bill, serving time
   (kitchen ready → served), slow serves over 5 minutes, cancelled orders and unpaid value; rank by any of them.
   Orders punched at the counter are grouped as "Counter / POS". Logic: frontend/src/admin/waiter-performance.ts.
+- **Who sent each order** (Admin → Executive Overview, owner and managers): time, table, order, the user and
+  their role, and the device it was sent from. Each tablet or PC has a name kept in its browser (bell menu →
+  "This device"; a new device names itself "Device-XXXX"). The server stores `device` and `waiterRole` on the order.
 - **Sign-in page name**: `APP_NAME` on the server (default "Restaurant Manager").
 - **Install on a VPS with HTTPS**: `deploy/` (Docker Compose + Caddy), steps in DEPLOY.md section 6.
 - Attendance machines: a new machine shows as "new" in every open branch; the branch that approves it owns it.

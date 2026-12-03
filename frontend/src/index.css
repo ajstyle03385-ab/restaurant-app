@@ -4,25 +4,25 @@
   Screens style themselves in their own CSS file but take every colour, radius and shadow from here.
 */
 :root {
-  /* Brand red */
-  --brand: #8b1e3f;
-  --brand-strong: #6f1632;
-  --brand-soft: #fbeef1;
-  --brand-soft-2: #f4dbe2;
+  /* Bonwei: the red of the seal in the logo, on its charcoal ink and warm paper */
+  --brand: #c22a14;
+  --brand-strong: #9c1f0d;
+  --brand-soft: #fdf0ec;
+  --brand-soft-2: #f8dcd4;
   --on-brand: #ffffff;
 
   /* Surfaces and lines */
-  --bg: #f4f4f6;
+  --bg: #f6f3ee;
   --surface: #ffffff;
-  --surface-2: #f8f8fa;
-  --surface-3: #f0f0f3;
-  --line: #e9e9ee;
-  --line-strong: #d9d9e0;
+  --surface-2: #faf8f5;
+  --surface-3: #f1ede7;
+  --line: #e9e4dc;
+  --line-strong: #d8d1c6;
 
   /* Text */
-  --text: #1c1b1f;
-  --text-2: #5d5b65;
-  --text-3: #8b8993;
+  --text: #242424;
+  --text-2: #5c5853;
+  --text-3: #857f77;
 
   /* Status */
   --ok: #1d8348;
@@ -136,4 +136,49 @@ h2 { font-size: var(--fs-lg); font-weight: 600; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ------------------------------------------------------------------------------------------------------------
+   "Ready to serve" is yellow on every screen: the kitchen's Ready column, the waiter's pick-up column and its
+   banner, table tiles on the floor maps, and every Ready status pill. One colour, so staff learn it once.
+   The `body` in front makes these win over the per-screen rules they replace. */
+:root {
+  --ready: #f5c211;
+  --ready-soft: #fff4bf;
+  --ready-text: #5c4300;
+}
+body .state-ready .column-heading h2::before,
+body .floor-legend .ready-dot {
+  background: var(--ready);
+  border-color: var(--ready);
+  box-shadow: none;
+}
+body .state-ready .column-heading > span,
+body .status-ready,
+body .cashier-status.ready,
+body .pill.ready,
+body .exec-stage-pill.ready,
+body .legend-pill.ready,
+body .waiter-table-card.table-ready .waiter-table-status {
+  background: var(--ready);
+  color: var(--ready-text);
+}
+body .state-ready .kitchen-ticket,
+body .waiter-table-card.table-ready,
+body .dining-table.occupied.table-state-ready,
+body .exec-table-tile.ready,
+body .mgr-table-chip.state-ready,
+body .kitchen-notice.ready-pulse-banner {
+  background: var(--ready-soft);
+  border-color: var(--ready);
+  color: var(--ready-text);
+  box-shadow: 0 0 0 1px var(--ready);
+}
+body .state-ready .kitchen-ticket li.item-ready-check {
+  background: #ffe98a;
+  color: var(--ready-text);
+  box-shadow: none;
+}
+body .state-ready .kitchen-ticket li.item-ready-check b {
+  color: var(--ready-text);
 }

@@ -7,6 +7,8 @@ const SOON_MINUTES = 60
 
 export type TableBooking = {
   id: string
+  /** The table as it was typed on the booking, e.g. "Table 05" or "5". */
+  table: string
   name: string
   guests: string
   time: string
@@ -38,36 +40,34 @@ function minutesOfDay(time: string) {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null
 }
 
+// Built once per time zone: this is asked for every table on every redraw.
+let clock: { zone: string; maker: Intl.DateTimeFormat } | null = null
+function clockIn(timeZone: string) {
+  if (!clock || clock.zone !== timeZone) clock = { zone: timeZone, maker: new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) }
+  return clock.maker
+}
 function nowMinutesInRestaurant(now: Date) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: restaurantTimeZone(),
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(now)
+  const parts = clockIn(restaurantTimeZone()).formatToParts(now)
   const hour = Number(parts.find(p => p.type === 'hour')?.value || 0)
   const minute = Number(parts.find(p => p.type === 'minute')?.value || 0)
   return hour * 60 + minute
 }
 
-/** Today's still-pending bookings for one table, earliest first. */
-export function bookingsForTable(reservations: Entry[] | undefined, tableName: string, now = new Date()): TableBooking[] {
+/**
+ * Every booking that is for today and still waited for, earliest first. A booking shows only on its own date:
+ * not on the days before, and no longer once the guest is 45 minutes late, has arrived or has cancelled.
+ */
+export function bookingsToday(reservations: Entry[] | undefined, now = new Date()): TableBooking[] {
   const today = localDate(now.toISOString())
   const nowMinutes = nowMinutesInRestaurant(now)
-  const table = normalizeTableName(tableName)
   return (reservations || [])
-    .filter(
-      r =>
-        !r.archived &&
-        r.values.status === 'Booked' &&
-        r.values.date === today &&
-        normalizeTableName(r.values.table) === table
-    )
+    .filter(r => !r.archived && r.values.status === 'Booked' && r.values.date === today)
     .map(r => {
       const start = minutesOfDay(r.values.time)
       const minutesUntil = start === null ? Number.POSITIVE_INFINITY : start - nowMinutes
       return {
         id: r.id,
+        table: r.values.table || '',
         name: (r.values.name || 'Guest').replace(/\s*\([^)]*\)\s*$/, ''),
         guests: r.values.guests || '',
         time: r.values.time || '',
@@ -79,6 +79,18 @@ export function bookingsForTable(reservations: Entry[] | undefined, tableName: s
     })
     .filter(b => b.minutesUntil >= -LATE_GRACE_MINUTES)
     .sort((a, b) => a.minutesUntil - b.minutesUntil)
+}
+
+/** Today's still-pending bookings for one table, earliest first. */
+export function bookingsForTable(reservations: Entry[] | undefined, tableName: string, now = new Date()): TableBooking[] {
+  const table = normalizeTableName(tableName)
+  return bookingsToday(reservations, now).filter(booking => normalizeTableName(booking.table) === table)
+}
+
+/** "Table 5" for a booking typed as "5", "05" or "Table 05"; "No table yet" when none was chosen. */
+export function bookingTableLabel(table: string) {
+  const name = normalizeTableName(table)
+  return name ? 'Table ' + name.toUpperCase() : 'No table yet'
 }
 
 /** Short text for dropdowns, e.g. " · Booked 7:30 PM". */

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import DateRange from './DateRange'
+import type { Dates } from './dates'
 import { Trophy } from 'lucide-react'
 import { localDate, money, type Order } from './model'
 import { cancelledOrders, refundList } from './service'
@@ -43,9 +45,19 @@ export default function WaiterPerformance({ orders }: { orders: Order[] }) {
   const { payments } = usePayments()
   const { refunds, cancelled } = useRecords()
   const [period, setPeriod] = useState<Period>('today')
+  /** "Pick dates": a From–To range chosen on the calendar, instead of one of the fixed periods. */
+  const [dates, setDates] = useState<Dates | null>(null)
   const [by, setBy] = useState<SortKey>('salesCents')
 
-  const report = waiterPerformance({ orders, payments, refunds, cancelled }, periodStart(period, localDate(new Date().toISOString())), localDate)
+  const today = localDate(new Date().toISOString())
+  // Picked dates: the period starts on the first day and everything after the last day is left out.
+  const from = dates ? dates.from || null : periodStart(period, today)
+  const until = <T,>(rows: T[], at: (row: T) => string) => (dates?.to ? rows.filter(row => localDate(at(row)) <= dates.to) : rows)
+  const report = waiterPerformance(
+    { orders: until(orders, o => o.created), payments: until(payments, p => p.created), refunds: until(refunds, r => r.created), cancelled: until(cancelled, c => c.cancelledAt) },
+    from,
+    localDate
+  )
   const rows = sortRows(report.rows, by)
   const best = Math.max(1, ...report.rows.map(row => row.salesCents))
   const totals = {
@@ -66,11 +78,15 @@ export default function WaiterPerformance({ orders }: { orders: Order[] }) {
       <div className="waiter-perf-filters">
         <div className="top-seg" role="group" aria-label="Period">
           {PERIODS.map(option => (
-            <button key={option.id} type="button" className={period === option.id ? 'on' : ''} aria-pressed={period === option.id} onClick={() => setPeriod(option.id)}>
+            <button key={option.id} type="button" className={!dates && period === option.id ? 'on' : ''} aria-pressed={!dates && period === option.id} onClick={() => { setDates(null); setPeriod(option.id) }}>
               {option.label}
             </button>
           ))}
+          <button type="button" className={dates ? 'on' : ''} aria-pressed={Boolean(dates)} onClick={() => setDates(current => current || { from: today, to: today })}>
+            Pick dates
+          </button>
         </div>
+        {dates && <DateRange value={dates} onChange={setDates} max={today} />}
         <label className="waiter-perf-sort">
           <span>Rank by</span>
           <select value={by} onChange={event => setBy(event.target.value as SortKey)}>

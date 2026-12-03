@@ -191,6 +191,12 @@ export function updateLogin(db: DatabaseSync, actor: Actor, id: string, input: u
 export function setPassword(db: DatabaseSync, actor: Actor, id: string, passwordHash: string): StaffLogin {
   const login = editable(db, actor, id)
   db.prepare('UPDATE staff_logins SET password_hash = ? WHERE id = ?').run(passwordHash, id)
+  // Whoever is still signed in with the old password is signed out (a lost tablet, a person who should not know it).
+  try {
+    db.prepare("DELETE FROM staff_sessions WHERE data LIKE '%' || ? || '%'").run(id)
+  } catch {
+    // Sessions are not kept in this file (PostgreSQL sessions): nothing to clear here.
+  }
   return login
 }
 

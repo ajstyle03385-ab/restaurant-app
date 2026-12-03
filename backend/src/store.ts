@@ -124,7 +124,7 @@ storeRouter.get('/store/bootstrap', (req, res) => {
         mode: storeAlertConfig().mode,
         offersMode: whatsappConfig().mode,
         // The connection form is the owner's; the access token itself never leaves the server.
-        connection: actor.role === 'owner' ? publicWhatsAppConnection(store) : undefined,
+        connection: actor.role === 'owner' ? publicWhatsAppConnection(database(MAIN_BRANCH)) : undefined,
         // Owner sees the delivery log; every store user gets the numbers for the manual "Send on WhatsApp" button.
         log: actor.role === 'owner' ? listNotifications(store) : [],
       },
@@ -240,7 +240,11 @@ storeRouter.post('/store/issue', (req, res) => {
 storeRouter.post('/store/settings', (req, res) => {
   try {
     const store = database(branchOf(req))
-    res.json({ settings: saveSettings(store, actorOf(req), req.body) })
+    // One WhatsApp connection serves the whole company and is kept with the first branch, wherever the owner
+    // is working when they save it. Everything else (currency, alert numbers) is this branch's own.
+    const { whatsapp, ...own } = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>
+    if (whatsapp !== undefined) saveSettings(database(MAIN_BRANCH), actorOf(req), { whatsapp })
+    res.json({ settings: saveSettings(store, actorOf(req), own) })
   } catch (error) {
     fail(res, error)
   }

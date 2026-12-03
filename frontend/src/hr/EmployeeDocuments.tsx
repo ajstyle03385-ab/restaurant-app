@@ -1,27 +1,88 @@
 import { useEffect, useRef, useState } from 'react'
 import { FileText, Image as ImageIcon, Trash2, Upload } from 'lucide-react'
+import { KINDS, answer, base, fileProblem, fileUrl, sizeText, uploadDocument, type DocumentKind, type EmployeeDocument, type QueuedDocument } from './documents'
 import './EmployeeDocuments.css'
 
-type DocumentKind = 'id-card' | 'contract' | 'photo' | 'certificate' | 'medical' | 'other'
-type EmployeeDocument = { id: string; employeeId: string; kind: DocumentKind; title: string; fileName: string; mime: string; size: number; uploadedAt: string; uploadedBy: string }
+const MAX_QUEUED = 10
 
-const KINDS: { id: DocumentKind; label: string }[] = [
-  { id: 'id-card', label: 'ID card (CNIC)' },
-  { id: 'contract', label: 'Contract / appointment letter' },
-  { id: 'photo', label: 'Photo' },
-  { id: 'certificate', label: 'Certificate' },
-  { id: 'medical', label: 'Medical' },
-  { id: 'other', label: 'Other' },
-]
-const MAX_BYTES = 8 * 1024 * 1024
-const base = '/api/auth/hr/employee-documents'
-const fileUrl = (id: string) => `${base}/${encodeURIComponent(id)}/file`
-const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB')
+/**
+ * Files picked while an employee is being added or edited. Nothing is sent from here: the form uploads them
+ * once the employee is saved, because a new employee has no record to attach a file to yet.
+ */
+export function DocumentQueue({ queued, onChange, disabled }: { queued: QueuedDocument[]; onChange: (next: QueuedDocument[]) => void; disabled?: boolean }) {
+  const [kind, setKind] = useState<DocumentKind>('id-card')
+  const [title, setTitle] = useState('')
+  const [error, setError] = useState('')
 
-async function answer(response: Response) {
-  const data = await response.json().catch(() => ({ error: 'Server unavailable. Check your connection.' }))
-  if (!response.ok) throw new Error(data.error || 'Unable to reach the HR server.')
-  return data
+  function add(input: HTMLInputElement) {
+    const files = [...(input.files || [])]
+    input.value = ''
+    setError('')
+    const next = [...queued]
+    for (const file of files) {
+      const problem = next.length >= MAX_QUEUED ? `Add up to ${MAX_QUEUED} files here; more can be added from the profile afterwards.` : fileProblem(file)
+      if (problem) {
+        setError(files.length > 1 ? `${file.name}: ${problem}` : problem)
+        break
+      }
+      const label = KINDS.find(option => option.id === kind)!.label
+      // Several files of one kind picked together are told apart by their number.
+      const name = title.trim() || label
+      next.push({ key: crypto.randomUUID(), kind, title: files.length > 1 ? `${name} ${files.indexOf(file) + 1}` : name, file })
+    }
+    onChange(next)
+    setTitle('')
+  }
+
+  return (
+    <fieldset className="hr-section hr-documents-queue">
+      <legend>Documents</legend>
+      <p className="store-muted">ID card copy, contract, photo, education papers, certificates, NOC. Photos or PDF, up to 8 MB each. They are saved with the employee.</p>
+      {queued.length > 0 && (
+        <ul className="hr-documents-list">
+          {queued.map(item => (
+            <li key={item.key}>
+              <span className="hr-document-open">{item.file.type.startsWith('image/') ? <ImageIcon size={22} /> : <FileText size={22} />}</span>
+              <div className="hr-document-text">
+                <strong>{item.title}</strong>
+                <small>
+                  {KINDS.find(option => option.id === item.kind)!.label} · {item.file.name} · {sizeText(item.file.size)}
+                </small>
+              </div>
+              <button type="button" className="icon-btn" aria-label={'Remove ' + item.title} title="Remove" disabled={disabled} onClick={() => onChange(queued.filter(other => other.key !== item.key))}>
+                <Trash2 size={15} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="hr-documents-add">
+        <label>
+          <span>Kind</span>
+          <select value={kind} disabled={disabled} onChange={event => setKind(event.target.value as DocumentKind)}>
+            {KINDS.map(option => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Name (optional)</span>
+          <input maxLength={70} value={title} disabled={disabled} onChange={event => setTitle(event.target.value)} placeholder="e.g. CNIC front" />
+        </label>
+        <label className="hr-documents-file">
+          <span>{queued.length ? 'Add another file' : 'Choose the file'}</span>
+          <input type="file" multiple disabled={disabled} accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event => add(event.target)} />
+        </label>
+      </div>
+      {error && (
+        <p className="store-error" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  )
 }
 
 /**
@@ -58,12 +119,9 @@ export default function EmployeeDocuments({ employeeId }: { employeeId: string }
 
   function choose(next: File | null) {
     setError('')
-    if (next && next.size > MAX_BYTES) {
-      setError(`That file is ${sizeText(next.size)}. The limit is 8 MB: take a smaller photo or scan.`)
-      next = null
-    }
-    if (next && !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(next.type)) {
-      setError('Only photos (JPG, PNG, WebP) and PDF files can be uploaded.')
+    const problem = next ? fileProblem(next) : ''
+    if (problem) {
+      setError(problem)
       next = null
     }
     setFile(next)
@@ -77,17 +135,10 @@ export default function EmployeeDocuments({ employeeId }: { employeeId: string }
       setError('Choose a file first.')
       return
     }
-    const name = title.trim() || KINDS.find(option => option.id === kind)!.label
     setBusy(true)
     setError('')
     try {
-      const response = await fetch(`${base}/${encodeURIComponent(employeeId)}?kind=${kind}&title=${encodeURIComponent(name)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': file.type },
-        body: file,
-        credentials: 'same-origin',
-      })
-      const { document } = await answer(response)
+      const document = await uploadDocument(employeeId, kind, title, file)
       setDocuments(current => [document, ...(current || [])])
       setTitle('')
       setFile(null)

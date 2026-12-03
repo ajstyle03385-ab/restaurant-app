@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import DateRange from './DateRange'
+import type { Dates } from './dates'
 import { ArrowUpRight, Trophy } from 'lucide-react'
 import { localDate, money, type Order } from './model'
 import { PERIODS, dishSales, periodStart, rankDishes, type Period } from './top-dishes'
@@ -17,10 +19,15 @@ export default function TopDishes({
   onManageMenu: () => void
 }) {
   const [period, setPeriod] = useState<Period>('7d')
+  /** "Pick dates": a From–To range chosen on the calendar, instead of one of the fixed periods. */
+  const [dates, setDates] = useState<Dates | null>(null)
   const [by, setBy] = useState<'qty' | 'revenue'>('qty')
   const [showAll, setShowAll] = useState(false)
 
-  const sales = dishSales(orders, menu, periodStart(period, localDate(new Date().toISOString())))
+  const today = localDate(new Date().toISOString())
+  // Picked dates: the period starts on the first day and orders after the last day are left out.
+  const from = dates ? dates.from || null : periodStart(period, today)
+  const sales = dishSales(dates?.to ? orders.filter(order => localDate(order.created) <= dates.to) : orders, menu, from)
   const ranked = rankDishes(sales.rows, by)
   const shown = showAll ? ranked : ranked.slice(0, 5)
   const best = ranked[0]?.[by] || 1
@@ -42,11 +49,15 @@ export default function TopDishes({
       <div className="top-dishes-filters">
         <div className="top-seg" role="group" aria-label="Period">
           {PERIODS.map(option => (
-            <button key={option.id} type="button" className={period === option.id ? 'on' : ''} aria-pressed={period === option.id} onClick={() => setPeriod(option.id)}>
+            <button key={option.id} type="button" className={!dates && period === option.id ? 'on' : ''} aria-pressed={!dates && period === option.id} onClick={() => { setDates(null); setPeriod(option.id) }}>
               {option.label}
             </button>
           ))}
+          <button type="button" className={dates ? 'on' : ''} aria-pressed={Boolean(dates)} onClick={() => setDates(current => current || { from: today, to: today })}>
+            Pick dates
+          </button>
         </div>
+        {dates && <DateRange value={dates} onChange={setDates} max={today} />}
         <div className="top-seg" role="group" aria-label="Rank by">
           <button type="button" className={by === 'qty' ? 'on' : ''} aria-pressed={by === 'qty'} onClick={() => setBy('qty')}>
             Most ordered

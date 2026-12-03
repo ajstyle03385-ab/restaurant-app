@@ -24,7 +24,31 @@ export type Payment=z.infer<typeof paymentSchema>
 /** Money given back on a paid bill. A bill can have several part refunds, up to what was paid. */
 export const refundSchema=z.object({id:z.string(),paymentId:z.string(),orderId:z.string(),brand:z.string().optional(),method:z.enum(['Cash','Card','Online']),amountCents:z.number().int().positive(),reason:z.string(),by:z.string(),byRole:z.string(),created:z.string()})
 export type Refund=z.infer<typeof refundSchema>
+// Payments as the server last sent them, kept in memory for the same reason as orders (see model.ts): each one
+// carries a copy of its order, so a few weeks of them do not fit in the browser's storage.
+let paymentsInMemory: Payment[] | null = null
+export function keepPayments(raw: unknown) {
+  const parsed = z.array(paymentSchema).safeParse(raw ?? [])
+  paymentsInMemory = parsed.success ? parsed.data : []
+  // The copy for the next page load is written a moment later, and once however many payments arrive in a
+  // rush: writing hundreds of payments to the browser's storage on every refresh made tablets stutter.
+  latestRaw = raw ?? []
+  if (storeTimer === null) {
+    storeTimer = setTimeout(() => {
+      storeTimer = null
+      try {
+        localStorage.setItem(paymentKey, JSON.stringify(latestRaw))
+      } catch {
+        try { localStorage.removeItem(paymentKey) } catch { /* storage is off */ }
+      }
+    }, 3000)
+  }
+}
+let latestRaw: unknown = []
+let storeTimer: ReturnType<typeof setTimeout> | null = null
+export function forgetPayments() { paymentsInMemory = null }
 export function loadPayments():Payment[]{
+  if (paymentsInMemory) return paymentsInMemory
   try {
     const parsed = z.array(paymentSchema).safeParse(JSON.parse(localStorage.getItem(paymentKey)||'[]'))
     return parsed.success ? parsed.data : []

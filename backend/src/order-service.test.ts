@@ -273,11 +273,11 @@ const stationWorkspace = () => ({
   },
   records: {
     menu: [
-      { id: '1', archived: false, values: { name: 'Burger', category: 'Burgers' } },
-      { id: '2', archived: false, values: { name: 'Margherita', category: 'pizza ' } },
-      { id: '3', archived: false, values: { name: 'Lemonade', category: 'Beverages' } },
-      { id: '4', archived: false, values: { name: 'Soup', category: 'Starters' } },
-      { id: '5', archived: false, values: { name: 'Garlic bread', category: 'Starters', station: 'st-pizza' } },
+      { id: '1', archived: false, values: { name: 'Burger', price: 10, category: 'Burgers' } },
+      { id: '2', archived: false, values: { name: 'Margherita', price: 15, category: 'pizza ' } },
+      { id: '3', archived: false, values: { name: 'Lemonade', price: 3, category: 'Beverages' } },
+      { id: '4', archived: false, values: { name: 'Soup', price: 5, category: 'Starters' } },
+      { id: '5', archived: false, values: { name: 'Garlic bread', price: 4, category: 'Starters', station: 'st-pizza' } },
     ],
   },
 })
@@ -469,4 +469,22 @@ test('cashier taxes: GST %, service charge and a fixed fee are worked out on the
   assert.deepEqual(payment.taxLines!.map(t => [t.name, t.cents]), [['GST', 353], ['Service charge', 110], ['Card fee', 150]])
   assert.equal(payment.taxCents, 613)
   assert.equal(payment.amountCents, 2205 + 613)
+})
+
+test('prices and names come from the saved menu, never from the tablet; an expected total guards the bill', () => {
+  const state: State = { orders: [], payments: [], workspace: stationWorkspace() }
+  // The tablet claims the burger costs 1 and renames it: the menu's 10 and "Burger" are what is stored.
+  const order = createOrder(state, { ...input(), lines: [{ id: 1, name: 'Cheap burger', price: 1, qty: 2 }] }, waiter)
+  assert.deepEqual(order.lines.map(line => [line.name, line.price]), [['Burger', 10]])
+  assert.equal(order.total, 20)
+  addItemsToOrder(state, order.id, { lines: [{ id: 3, name: 'Lemonade', price: 0, qty: 1 }] }, waiter)
+  assert.equal(order.total, 23)
+  // A dish that is not on the menu, or was archived, is refused.
+  assert.throws(() => addItemsToOrder(state, order.id, { lines: [{ id: 99, name: 'Ghost', price: 1, qty: 1 }] }, waiter), /no longer on the menu/)
+  // The cashier's screen still showed 20: the payment is refused instead of charging a different amount.
+  assert.throws(() => payOrder(state, order.id, { method: 'Card', received: '20.00', expectedCents: 2000 }, cashier), /bill changed/)
+  // A cashier alone gives at most 50% off; more needs the owner or a manager.
+  assert.throws(() => payOrder(state, order.id, { method: 'Card', received: '0', discountPercent: 100 }, cashier), /owner or a manager/)
+  const paid = payOrder(state, order.id, { method: 'Card', received: '23.00', expectedCents: 2300 }, cashier)
+  assert.equal(paid.amountCents, 2300)
 })

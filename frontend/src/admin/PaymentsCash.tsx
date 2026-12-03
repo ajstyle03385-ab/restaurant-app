@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import Pager from './Pager'
+import { usePage } from './usePage'
+import { needHistoryFrom } from './service'
 import { Banknote, Check, CreditCard, Download, Minus, Plus, Search, Smartphone, X } from 'lucide-react'
 import { getCashBook, getShift, moveCash, refundList, subscribeRealtime, type CashMovement, type MethodTotals, type Shift, type ShiftTotals } from './service'
 import { usePayments } from './usePayments'
@@ -202,6 +205,11 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
     const text = `${p.order.mode === 'Dine-in' ? 'table ' + p.order.table : 'takeaway'} ${p.orderId.slice(0, 6)} ${p.cashier} ${p.reference}`.toLowerCase()
     return text.includes(query.trim().toLowerCase())
   })
+  const paymentPage = usePage(rows, 30, [period, from, to, method, query].join('|'))
+  // Picked dates older than what is loaded are fetched from the server.
+  useEffect(() => {
+    if (period === 'custom' && from) needHistoryFrom(from)
+  }, [period, from])
 
   // Every cash movement of the period, in and out, newest first.
   const movements = (cash?.movements || []).filter(m => inRange(m.at)).sort((a, b) => b.at.localeCompare(a.at))
@@ -591,7 +599,7 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
                 </tr>
               </thead>
               <tbody>
-                {rows.map(p => {
+                {paymentPage.rows.map(p => {
                   const refunded = refundedByPayment.get(p.id) || 0
                   return (
                     <tr key={p.id}>
@@ -613,6 +621,7 @@ export default function PaymentsCash({ isOwner = false }: { isOwner?: boolean })
                 })}
               </tbody>
             </table>
+            <Pager view={paymentPage} noun="payments" />
           </div>
         )}
       </div>

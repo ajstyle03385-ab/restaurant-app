@@ -91,7 +91,7 @@ const EMPTY_PROFILE: EmployeeProfile = {
 
 export type Punch = { id: string; employeeId: string; pin: string; at: string; source: 'device' | 'kiosk' | 'manual' | 'import'; device: string; note: string; by: string }
 export type Leave = { id: string; employeeId: string; date: string; kind: 'paid' | 'unpaid' | 'sick'; note: string; by: string }
-export type Adjustment = { id: string; employeeId: string; month: string; kind: 'bonus' | 'deduction' | 'advance'; amountCents: number; note: string; by: string; at: string }
+export type Adjustment = { id: string; employeeId: string; month: string; kind: 'bonus' | 'deduction' | 'advance'; amountCents: number; note: string; by: string; at: string; /** Set on an advance the payroll moved here because that month's pay could not cover it. */ carriedFrom?: string }
 export type Device = { sn: string; name: string; approved: boolean; lastSeen: string; lastPunch: string }
 
 export type HrSettings = {
@@ -149,6 +149,12 @@ export const getLeaves = (db: DatabaseSync) => readDoc<Leave[]>(db, 'leaves', []
 export const getAdjustments = (db: DatabaseSync) => readDoc<Adjustment[]>(db, 'adjustments', [])
 export const getDevices = (db: DatabaseSync) => readDoc<Device[]>(db, 'devices', [])
 export const getPayrolls = (db: DatabaseSync) => readDoc<PayrollRecord[]>(db, 'payrolls', [])
+
+/** The last day someone who has left is paid for; '' while they still work here. */
+const lastDay = (employee: Employee) => (employee.active ? '' : employee.profile?.leftDate || '')
+/** In the books for a period that starts on `from`: working now, or left on or after its first day. */
+const onRegister = (employee: Employee, from: string) => employee.active || lastDay(employee) >= from
+const nextMonth = (month: string) => addDays(`${month}-${String(daysInMonth(month)).padStart(2, '0')}`, 1).slice(0, 7)
 
 export function transaction<T>(db: DatabaseSync, fn: () => T): T {
   db.exec('BEGIN IMMEDIATE')
@@ -226,6 +232,9 @@ export type DayRecord = {
 export function computeDay(employee: Employee, shift: Shift | undefined, date: string, punches: Punch[], leaves: Leave[], settings: HrSettings, now: string): DayRecord {
   const base: DayRecord = { employeeId: employee.id, date, status: 'absent', workedMin: 0, lateMin: 0, earlyMin: 0, overtimeMin: 0, missingOut: false, punches: 0 }
   if (date < employee.joinDate) return { ...base, status: 'not-joined' }
+  // Days after someone left are not theirs: unpaid, and never counted as absent.
+  const left = lastDay(employee)
+  if (left && date > left) return { ...base, status: 'not-joined' }
   const today = now.slice(0, 10)
   if (date > today) return { ...base, status: 'future' }
 
@@ -301,7 +310,8 @@ export function attendance(db: DatabaseSync, from: string, to: string, now?: str
   const leaves = getLeaves(db)
   const punches = punchesBetween(db, from, to)
   const days: DayRecord[] = []
-  for (const employee of getEmployees(db).filter(e => e.active)) {
+  // Someone who left during the period stays in it up to their last day, so their final pay can be worked out.
+  for (const employee of getEmployees(db).filter(e => onRegister(e, from))) {
     const shift = shifts.find(s => s.id === employee.shiftId)
     for (let date = from; date <= to; date = addDays(date, 1)) days.push(computeDay(employee, shift, date, punches, leaves, settings, at))
   }
@@ -335,11 +345,15 @@ export type PayLine = {
   deductionCents: number
   advanceCents: number
   netCents: number
+  /** Advances and deductions the month's pay could not cover. Finalising moves it to the next month as an advance. */
+  carryCents: number
+  /** Last working day, for someone who left during or after this month. */
+  leftDate?: string
 }
 
 const round = (n: number) => Math.round(n)
 
-/** Monthly pay for every active employee, from attendance up to today (or the whole month if it is over). */
+/** Monthly pay for everyone in the books that month (also those who left during it), from attendance up to today or the month's end. */
 export function computePayroll(db: DatabaseSync, month: string, now?: string): PayLine[] {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new HrError(400, 'Choose a month.')
   const settings = getSettings(db)
@@ -352,7 +366,7 @@ export function computePayroll(db: DatabaseSync, month: string, now?: string): P
   const basis = settings.dayBasis > 0 ? settings.dayBasis : daysInMonth(month)
 
   return getEmployees(db)
-    .filter(e => e.active)
+    .filter(e => onRegister(e, from))
     .map(employee => {
       const mine = days.filter(d => d.employeeId === employee.id && d.status !== 'future' && d.status !== 'pending')
       const count = (status: DayStatus) => mine.filter(d => d.status === status).length
@@ -398,7 +412,8 @@ export function computePayroll(db: DatabaseSync, month: string, now?: string): P
       const bonus = sum('bonus')
       const deduction = sum('deduction')
       const advance = sum('advance')
-      const net = Math.max(0, round(base - absentCut - lateCut + overtime + bonus - deduction - advance))
+      const due = round(base - absentCut - lateCut + overtime + bonus - deduction - advance)
+      const net = Math.max(0, due)
       return {
         employeeId: employee.id,
         name: employee.name,
@@ -424,6 +439,8 @@ export function computePayroll(db: DatabaseSync, month: string, now?: string): P
         deductionCents: deduction,
         advanceCents: advance,
         netCents: net,
+        carryCents: due < 0 ? -due : 0,
+        ...(lastDay(employee) ? { leftDate: lastDay(employee) } : {}),
       }
     })
 }
@@ -434,6 +451,14 @@ export function finalizePayroll(db: DatabaseSync, actor: Actor, month: string, n
   if (payrolls.some(p => p.month === month)) throw new HrError(409, 'This month is already finalised.')
   const record: PayrollRecord = { month, status: 'final', lines: computePayroll(db, month, now), finalizedBy: actor.name, finalizedAt: new Date().toISOString() }
   writeDoc(db, 'payrolls', [record, ...payrolls])
+  // What this month's pay could not cover is taken from the next open month. Someone who has left has no next
+  // month: their slip shows what they still owe.
+  let target = nextMonth(month)
+  while (payrolls.some(p => p.month === target)) target = nextMonth(target)
+  const carried: Adjustment[] = record.lines
+    .filter(line => line.carryCents > 0 && !line.leftDate)
+    .map(line => ({ id: randomUUID(), employeeId: line.employeeId, month: target, kind: 'advance', amountCents: line.carryCents, note: `Not recovered in ${month}`, by: actor.name, at: record.finalizedAt, carriedFrom: month }))
+  if (carried.length) writeDoc(db, 'adjustments', [...getAdjustments(db), ...carried])
   return record
 }
 
@@ -454,6 +479,11 @@ export function reopenPayroll(db: DatabaseSync, actor: Actor, month: string) {
   const record = payrolls.find(p => p.month === month)
   if (!record) throw new HrError(404, 'Not finalised.')
   if (record.status === 'paid') throw new HrError(409, 'Paid months can not be reopened.')
+  // Finalising again works the carried advances out afresh, so the ones made last time go.
+  const adjustments = getAdjustments(db)
+  const locked = adjustments.find(a => a.carriedFrom === month && payrolls.some(p => p.month === a.month))
+  if (locked) throw new HrError(409, `Reopen ${locked.month} first: it holds an advance carried over from ${month}.`)
+  if (adjustments.some(a => a.carriedFrom === month)) writeDoc(db, 'adjustments', adjustments.filter(a => a.carriedFrom !== month))
   writeDoc(db, 'payrolls', payrolls.filter(p => p.month !== month))
 }
 
@@ -539,10 +569,19 @@ export function saveEmployee(db: DatabaseSync, actor: Actor, id: string | undefi
     ...rest,
     salaryCents,
     salaryType: canSeePay(actor) ? data.salaryType : current?.salaryType ?? data.salaryType,
-    profile: { ...EMPTY_PROFILE, ...current?.profile, ...Object.fromEntries(Object.entries(profile || {}).filter(([, value]) => value !== undefined)) },
+    profile: { ...EMPTY_PROFILE, ...current?.profile, ...Object.fromEntries(Object.entries(profile || {}).filter(([, value]) => value !== undefined)) } as EmployeeProfile,
     // Bank details are owner-only, like salary: a manager's edit keeps what the owner saved.
     bank: canSeePay(actor) && bank ? bank : current?.bank,
   }
+  // The leaving date decides the last day that is paid: it is always there for someone who left, and never
+  // left over on someone who came back.
+  const profileNow = employee.profile!
+  // A date still there from an earlier leaving is not this one's.
+  const leavingNow = !employee.active && current?.active !== false
+  if (employee.active) profileNow.leftDate = ''
+  // Only the save that marks them as left stamps today. Someone who left long ago (before leaving dates were
+  // kept) stays without one when a note or a name is corrected, so they never return to this month's payroll.
+  else if (leavingNow && (!profileNow.leftDate || profileNow.leftDate === current?.profile?.leftDate)) profileNow.leftDate = nowLocal(getSettings(db).timeZone).slice(0, 10)
   writeDoc(db, 'employees', id ? employees.map(e => (e.id === id ? employee : e)) : [...employees, employee])
   // Device punches that arrived before this PIN was linked now belong to this employee.
   db.prepare("UPDATE hr_punches SET employee_id = ? WHERE pin = ? AND employee_id = ''").run(employee.id, employee.pin)
@@ -550,10 +589,15 @@ export function saveEmployee(db: DatabaseSync, actor: Actor, id: string | undefi
 }
 
 /** Store a punch; the same PIN at the same second is ignored, so devices can safely resend. */
-export function addPunch(db: DatabaseSync, input: { pin: string; at: string; source: Punch['source']; device?: string; note?: string; by?: string; employeeId?: string }) {
+export function addPunch(
+  db: DatabaseSync,
+  input: { pin: string; at: string; source: Punch['source']; device?: string; note?: string; by?: string; employeeId?: string },
+  /** A long import passes the employee list once instead of reading it again for every line. */
+  employees = getEmployees(db)
+) {
   if (!DATETIME.test(input.at)) throw new HrError(400, 'Invalid punch time.')
   const at = input.at.length === 16 ? input.at + ':00' : input.at
-  const employee = input.employeeId ? getEmployees(db).find(e => e.id === input.employeeId) : getEmployees(db).find(e => e.active && e.pin === input.pin)
+  const employee = input.employeeId ? employees.find(e => e.id === input.employeeId) : employees.find(e => e.active && e.pin === input.pin)
   const result = db
     .prepare('INSERT OR IGNORE INTO hr_punches (id, employee_id, pin, at, source, device, note, by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .run(randomUUID(), employee?.id || '', employee?.pin || input.pin, at, input.source, input.device || '', input.note || '', input.by || '')
@@ -674,15 +718,31 @@ export function saveSettings(db: DatabaseSync, actor: Actor, input: unknown) {
 
 // ---------------------------------------------------------------- devices (ZKTeco ADMS push) and USB files
 
-/** Remember every device that calls in; only approved ones may add punches. */
-export function seeDevice(db: DatabaseSync, sn: string) {
-  const devices = getDevices(db)
-  const now = new Date().toISOString()
+/** Machines waiting for approval at one time. More than this is not a restaurant's machines, it is someone guessing. */
+export const MAX_WAITING_DEVICES = 10
+const WAITING_DEVICE_DAYS = 1
+
+/**
+ * Remember every device that calls in; only approved ones may add punches. Anyone on the internet can call
+ * this address, so machines nobody approved are forgotten after a day and at most ten wait at a time.
+ */
+export function seeDevice(db: DatabaseSync, sn: string, at = new Date()) {
+  const now = at.toISOString()
+  const cutoff = new Date(at.getTime() - WAITING_DEVICE_DAYS * 86400000).toISOString()
+  const all = getDevices(db)
+  const devices = all.filter(d => d.approved || d.sn === sn || d.lastSeen >= cutoff)
   const device = devices.find(d => d.sn === sn)
-  if (device) device.lastSeen = now
-  else devices.push({ sn, name: '', approved: false, lastSeen: now, lastPunch: '' })
-  writeDoc(db, 'devices', devices)
-  return devices.find(d => d.sn === sn)!
+  if (device) {
+    // Machines call every few seconds: the list is only written again once a minute.
+    if (devices.length === all.length && at.getTime() - Date.parse(device.lastSeen || '') < 60000) return device
+    device.lastSeen = now
+    writeDoc(db, 'devices', devices)
+    return device
+  }
+  const fresh = { sn, name: '', approved: false, lastSeen: now, lastPunch: '' }
+  if (devices.filter(d => !d.approved).length < MAX_WAITING_DEVICES) devices.push(fresh)
+  if (devices.length !== all.length || devices.includes(fresh)) writeDoc(db, 'devices', devices)
+  return fresh
 }
 
 export function saveDevice(db: DatabaseSync, actor: Actor, input: unknown) {
@@ -717,12 +777,15 @@ export function importPunches(db: DatabaseSync, text: string, source: 'device' |
   let added = 0
   let skipped = 0
   const unknown = new Set<string>()
+  // Read once: a file of many thousand lines must not hold up the orders of every branch.
+  const locked = new Set(getPayrolls(db).map(p => p.month))
+  const employees = getEmployees(db)
   for (const line of lines) {
-    if (getPayrolls(db).some(p => p.month === line.at.slice(0, 7))) {
+    if (locked.has(line.at.slice(0, 7))) {
       skipped++
       continue
     }
-    const result = addPunch(db, { pin: line.pin, at: line.at, source, device, by })
+    const result = addPunch(db, { pin: line.pin, at: line.at, source, device, by }, employees)
     if (result.added) added++
     else skipped++
     if (!result.employee) unknown.add(line.pin)

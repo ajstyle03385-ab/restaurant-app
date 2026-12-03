@@ -8,7 +8,7 @@ import { HrError, canUseHr, getEmployees, type Actor } from './hr-service.js'
  * The files themselves are stored on disk in the branch's own folder (see hr.ts); this table holds what each
  * file is. Like the rest of HR, documents are for the owner and managers only.
  */
-export const DOCUMENT_KINDS = ['id-card', 'contract', 'photo', 'certificate', 'medical', 'other'] as const
+export const DOCUMENT_KINDS = ['id-card', 'contract', 'photo', 'education', 'certificate', 'noc', 'medical', 'other'] as const
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
 export type EmployeeDocument = {
   id: string

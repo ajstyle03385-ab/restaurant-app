@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { networkInterfaces } from 'node:os'
 import {
   HrError,
   canUseHr,
@@ -41,6 +42,7 @@ import {
 import { staffDatabase } from './staff-store.js'
 import { syncEmployee } from './staff-service.js'
 import { MAIN_BRANCH, branchPath, listBranches } from './branches.js'
+import { broadcastEvent } from './realtime.js'
 import { addDocument, documentCounts, getDocument, listDocuments, migrateDocuments, removeDocument, sniffDocument } from './hr-documents.js'
 
 // Each branch has its own staff register, attendance and payroll.
@@ -104,6 +106,19 @@ hrRouter.use('/hr', (req, res, next) => {
   next()
 })
 
+/**
+ * Where an attendance machine on the same network finds this server, for the "connect the machine" steps:
+ * the port, the computer's own addresses, and whether the server answers other devices at all (HOST).
+ */
+function networkInfo() {
+  const host = process.env.HOST || '127.0.0.1'
+  const addresses = Object.values(networkInterfaces())
+    .flat()
+    .filter(entry => entry && entry.family === 'IPv4' && !entry.internal)
+    .map(entry => entry!.address)
+  return { port: Number(process.env.PORT) || 3001, open: !['127.0.0.1', 'localhost', '::1'].includes(host), addresses }
+}
+
 hrRouter.get('/hr/bootstrap', (req, res) => {
   try {
     const store = database(branchOf(req))
@@ -119,6 +134,7 @@ hrRouter.get('/hr/bootstrap', (req, res) => {
       settings,
       now: nowLocal(settings.timeZone),
       permissions: { pay: canSeePay(actor), deletePunch: actor.role === 'owner' },
+      network: networkInfo(),
     })
   } catch (error) {
     fail(res, error)
@@ -151,6 +167,13 @@ hrRouter.get('/hr/payroll', (req, res) => {
 })
 
 // ---------------------------------------------------------------- employee documents (ID card, contract, photo…)
+
+/** An alert (and Chrome notification) on the owner's and managers' screens. Never carries pay or bank details. */
+const tellAdmins = (req: Request, message: string) => {
+  const actor = actorOf(req)
+  broadcastEvent({ branch: branchOf(req), type: 'hr:updated', audience: ['owner', 'manager'], actorName: actor.name, actorRole: actor.role, message })
+}
+const nameOf = (store: DatabaseSync, employeeId: string) => getEmployees(store).find(employee => employee.id === employeeId)?.name || 'an employee'
 
 /** Files sit next to the branch's HR database, in their own folder. */
 const documentDir = (branch: string) => {
@@ -193,6 +216,7 @@ hrRouter.post(
         removeDocument(store, actorOf(req), document.id)
         throw error
       }
+      tellAdmins(req, `${document.title} added to ${nameOf(store, document.employeeId)}'s documents by ${actorOf(req).name}`)
       res.status(201).json({ document })
     } catch (error) {
       fail(res, error)
@@ -262,8 +286,15 @@ hrRouter.post(['/hr/:kind', '/hr/:kind/:id', '/hr/:kind/:id/:action'], express.j
   }
   try {
     const store = database(branchOf(req))
+    const before = handler === actions.employees && req.params.id ? getEmployees(store).find(employee => employee.id === String(req.params.id)) : undefined
     const result = transaction(store, () => handler(store, actorOf(req), req))
     if (handler === actions.employees) {
+      const employee = result as Employee
+      const job = employee.designation ? ` (${employee.designation})` : ''
+      // Ordinary edits stay quiet; joining, leaving and coming back are what the owner wants to hear about.
+      if (!before) tellAdmins(req, `New employee added: ${employee.name}${job} by ${actorOf(req).name}`)
+      else if (before.active && !employee.active) tellAdmins(req, `${employee.name}${job} marked as left by ${actorOf(req).name}`)
+      else if (!before.active && employee.active) tellAdmins(req, `${employee.name}${job} brought back by ${actorOf(req).name}`)
       // Someone marked as left can no longer sign in; a corrected name follows to their login.
       try {
         syncEmployee(staffDatabase(), result as Employee, branchOf(req))
@@ -286,7 +317,8 @@ hrRouter.post(['/hr/:kind', '/hr/:kind/:id', '/hr/:kind/:id/:action'], express.j
  */
 // Mounted at /iclock only, so this plain-text body parser never touches the JSON API.
 export const iclockRouter = Router()
-iclockRouter.use(express.text({ type: () => true, limit: '5mb' }))
+// A machine sends its punches in small batches; 1 MB is already some 30,000 lines.
+iclockRouter.use(express.text({ type: () => true, limit: '1mb' }))
 
 const sn = (req: Request) => text(req.query.SN).trim().slice(0, 40)
 

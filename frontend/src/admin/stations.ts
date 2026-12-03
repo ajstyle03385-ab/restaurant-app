@@ -1,4 +1,4 @@
-import { dataKey, dataSchema, type Entry, type Order, type Station } from './model'
+import { workspaceInHand, type Entry, type Order, type Station } from './model'
 
 /** Dishes whose category has no station (and every dish while no stations exist) belong to this one. */
 export const MAIN_STATION = 'main'
@@ -77,8 +77,7 @@ export function upsertStation(stations: Station[], station: Station): Station[] 
 /** Stations from the workspace this device last synced (every signed-in role receives it with the orders). */
 export function savedStations(): Station[] {
   try {
-    const raw = localStorage.getItem(dataKey)
-    return raw ? dataSchema.parse(JSON.parse(raw)).settings.stations || [] : []
+    return workspaceInHand()?.settings.stations || []
   } catch {
     return []
   }

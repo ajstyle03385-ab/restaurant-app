@@ -1,3 +1,4 @@
+import { builtInLogo, logoFor } from './admin/brand-logos'
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -30,6 +31,7 @@ import Manager from './Manager'
 import Store from './Store'
 import AvailabilityBoard from './admin/AvailabilityBoard'
 import NotifyBanner from './NotifyBanner'
+import TodayBookings from './admin/TodayBookings'
 import HrKiosk from './hr/HrKiosk'
 import {
   subscribeRealtime,
@@ -43,7 +45,7 @@ import {
   setDeviceName,
   type RealtimeEvent,
 } from './admin/service'
-import { loadDemoWorkspace, setSampleData } from './admin/demo-data'
+import { loadDemoWorkspace, setBranchName, setSampleData } from './admin/demo-data'
 import { MAIN_STATION, assignedStations, savedStations } from './admin/stations'
 import './Auth.css'
 import './admin/OrderSources.css'
@@ -157,9 +159,9 @@ function Login({
     <main className="login-page">
       <section className="login-story">
         <div className="login-brand">
-          <UtensilsCrossed size={29} />
+          {builtInLogo(appName) ? <img className="login-logo" src={builtInLogo(appName)} alt={appName} /> : <UtensilsCrossed size={29} />}
           <div>
-            {appName}
+            {builtInLogo(appName) ? 'Restaurant system' : appName}
             <small>Orders · Kitchen · Billing · Stock · Staff</small>
           </div>
         </div>
@@ -373,6 +375,8 @@ function alertTitle(event: RealtimeEvent) {
       return event.status === 'Ready' ? 'Order ready' : 'Kitchen update'
     case 'order:bill-requested':
       return 'Bill requested'
+    case 'order:bill-printed':
+      return 'Bill is ready at the counter'
     case 'order:paid':
       return 'Bill paid'
     case 'order:refunded':
@@ -381,6 +385,12 @@ function alertTitle(event: RealtimeEvent) {
       return 'Dish availability'
     case 'cash:updated':
       return 'Cash drawer'
+    case 'store:submitted':
+      return 'Store request'
+    case 'store:reviewed':
+      return 'Store request answered'
+    case 'hr:updated':
+      return 'Staff records'
     default:
       return 'Restaurant alert'
   }
@@ -390,7 +400,7 @@ function AuthenticatedApp() {
   const [user, setUser] = useState<User | null>(null)
   const [demoRoles, setDemoRoles] = useState<DemoRoleOption[]>([])
   const [demoLocked, setDemoLocked] = useState(false)
-  const [appName, setAppName] = useState('Restaurant Manager')
+  const [appName, setAppName] = useState('Bonwei')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [liveToast, setLiveToast] = useState<RealtimeEvent | null>(null)
@@ -426,7 +436,11 @@ function AuthenticatedApp() {
   function loadBranches() {
     request('me')
       .then(data => {
-        if (data.branch) setBranch(data.branch)
+        if (data.branch) {
+          setBranch(data.branch)
+          // A new branch shows and prints its own name until its settings are saved.
+          setBranchName(data.branch.name === 'Main branch' ? '' : data.branch.name || '')
+        }
         setBranches(Array.isArray(data.branches) ? data.branches : [])
       })
       .catch(() => {})
@@ -439,7 +453,11 @@ function AuthenticatedApp() {
         if (!alive) return
         demoInstall = Boolean(data.demoMode)
         enter(data.user)
-        if (data.branch) setBranch(data.branch)
+        if (data.branch) {
+          setBranch(data.branch)
+          // A new branch shows and prints its own name until its settings are saved.
+          setBranchName(data.branch.name === 'Main branch' ? '' : data.branch.name || '')
+        }
         setBranches(Array.isArray(data.branches) ? data.branches : [])
       }).catch(() => {}),
       request('demo-roles').then(data => {
@@ -466,7 +484,8 @@ function AuthenticatedApp() {
     const read = () => {
       try {
         const settings = loadDemoWorkspace().data.settings
-        setBrand(current => (current.name === settings.name && current.logo === (settings.logo || '') ? current : { name: settings.name, logo: settings.logo || '' }))
+        const logo = logoFor(settings.name, settings.logo)
+        setBrand(current => (current.name === settings.name && current.logo === logo ? current : { name: settings.name, logo }))
       } catch {
         // The top bar simply keeps what it showed.
       }
@@ -483,6 +502,7 @@ function AuthenticatedApp() {
     if (!user) return
     return subscribeRealtime(event => {
       if (event.audience && !event.audience.includes(user.role)) return
+      if (event.forUser && user.role === 'waiter' && event.forUser !== user.id) return
       // A cook placed on a station is not interrupted by new work for other stations.
       const mine = user.role === 'kitchen' ? assignedStations(savedStations(), user.id) : null
       const newWork = event.type === 'order:created' || event.type === 'order:items-added'
@@ -507,7 +527,10 @@ function AuthenticatedApp() {
           playNotificationChime('new')
         } else if (event.type === 'menu:availability') {
           playNotificationChime(event.status === 'available' ? 'ready' : 'bill')
-        } else if (event.type === 'order:bill-requested' || event.type === 'store:submitted') {
+        } else if (event.type === 'order:bill-printed') {
+          playNotificationChime('ready')
+          window.setTimeout(() => playNotificationChime('ready'), 450)
+        } else if (event.type === 'order:bill-requested' || event.type === 'store:submitted' || event.type === 'hr:updated') {
           playNotificationChime('bill')
         }
       }
@@ -748,6 +771,8 @@ function AuthenticatedApp() {
         </div>
         <AvailabilityBoard role={user.role} />
         <NotifyBanner on={canNotify} onEnabled={() => setCanNotify(true)} />
+        {/* Not in the stock room: the store has nothing to do with tables. */}
+        {user.role !== 'store' && location.pathname !== '/store' && <TodayBookings />}
         {liveToast && (
           <div
             className={'realtime-toast toast-' + liveToast.type.replace(':', '-') + ' tone-' + alertTone(liveToast)}

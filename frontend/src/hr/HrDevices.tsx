@@ -10,7 +10,12 @@ export function DevicesTab({ data, onDone }: { data: HrData; onDone: (message: s
   const [names, setNames] = useState<Record<string, string>>({})
   const [importResult, setImportResult] = useState('')
   const file = useRef<HTMLInputElement>(null)
-  const serverAddress = `${window.location.protocol}//${window.location.hostname}`
+  // Opened through a web address: the machine uses that address. Opened on this computer or the local
+  // network: the machine needs the computer's own network address and the server's port.
+  const host = window.location.hostname
+  const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+  const network = data.network
+  const lanAddress = network?.addresses[0] || ''
   const pending = data.devices.filter(d => !d.approved)
   const approved = data.devices.filter(d => d.approved)
 
@@ -77,13 +82,34 @@ export function DevicesTab({ data, onDone }: { data: HrData; onDone: (message: s
         <ol className="hr-steps">
           <li>On each staff member, use the same <strong>User ID</strong> on the machine as their <strong>Device ID / PIN</strong> in Employees.</li>
           <li>
-            On the machine: <strong>Menu → Comm. → Cloud Server Setting</strong> (or ADMS). Server address: <code>{serverAddress}</code>, port: the port of this software’s server (your installer
-            sets this), HTTPS if your server uses it. Turn on <strong>Domain name</strong> if you use a web address.
+            On the machine: <strong>Menu → Comm. → Cloud Server Setting</strong> (or ADMS).{' '}
+            {!local ? (
+              <>
+                Turn on <strong>Domain name</strong>. Server address: <code>{host}</code>, port: <code>80</code> with HTTPS off (or <code>443</code> with HTTPS on, if the machine has that switch).
+              </>
+            ) : network?.open && lanAddress ? (
+              <>
+                Server address: <code>{lanAddress}</code>, port: <code>{network.port}</code>, HTTPS off, Domain name off.
+                {network.addresses.length > 1 && <> (This computer also has {network.addresses.slice(1).join(', ')}: use the one on the machine’s network.)</>}
+              </>
+            ) : (
+              <>Server address: this computer’s network address, port: <code>{network?.port || 3001}</code>, HTTPS off.</>
+            )}
           </li>
           <li>Set the machine’s date, time and time zone correctly.</li>
           <li>Within a minute the machine appears below as “waiting for approval”. Name it and press Approve. Only approved machines can add attendance.</li>
         </ol>
-        <p className="store-muted">The server must be reachable from the machine’s network (same WiFi/LAN, or a public address when the software is online).</p>
+        {local && network && !network.open ? (
+          <p className="store-error" role="alert">
+            A machine can not reach this server yet: it only answers this computer. In the file <code>backend/.env</code> change <code>HOST=127.0.0.1</code> to <code>HOST=0.0.0.0</code> and start the
+            server again. This page then shows the address to type into the machine.
+          </p>
+        ) : (
+          <p className="store-muted">
+            The machine and this server must be on the same WiFi/LAN (or the software must be online). Keep this computer’s address fixed in the router, or the machine loses the server when the
+            address changes.
+          </p>
+        )}
       </div>
 
       <div className="store-card">

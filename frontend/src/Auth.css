@@ -857,3 +857,26 @@
   color: var(--text-3);
   cursor: pointer;
 }
+
+/* The company's logo on the sign-in page sits on its own light card, so its dark lettering reads on any colour. */
+.login-logo {
+  display: block;
+  height: 64px;
+  width: auto;
+  max-width: 240px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: #f7f1e5;
+  object-fit: contain;
+}
+/* A logo is usually a wide word-mark, not a square: give it room so the name in it can be read. */
+.session-brand.has-logo {
+  width: auto;
+  min-width: 36px;
+  max-width: 132px;
+  padding: 3px 8px;
+}
+.session-brand.has-logo img {
+  width: auto;
+  max-width: 116px;
+}

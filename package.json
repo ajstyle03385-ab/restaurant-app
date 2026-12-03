@@ -1,0 +1,12 @@
+{
+  "name": "restaurant-app",
+  "private": true,
+  "description": "One service: the built screens (frontend) served by the API (backend). Used by hosts that build from the repository root.",
+  "scripts": {
+    "build": "npm --prefix frontend ci && npm --prefix frontend run build && npm --prefix backend ci && npm --prefix backend run build",
+    "start": "node backend/dist/server.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

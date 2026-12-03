@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
+import { dataFile } from './data-home.js'
 import { z } from 'zod'
 
 /**
@@ -30,7 +31,7 @@ export const validBranchId = (id: unknown): id is string => typeof id === 'strin
  */
 export function branchPath(branch: string, envKey: string, fileName: string): string {
   if (!validBranchId(branch)) throw new BranchError(400, 'Unknown branch.')
-  const main = resolve(process.env[envKey] || join('data', fileName))
+  const main = dataFile(envKey, fileName)
   return branch === MAIN_BRANCH ? main : join(dirname(main), 'branches', branch, fileName)
 }
 

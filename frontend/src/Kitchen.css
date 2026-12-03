@@ -3256,3 +3256,285 @@ button.kitchen-ticket-done:hover {
 .kitchen-columns.history .kitchen-tickets > .kitchen-ticket {
   margin-bottom: 0;
 }
+
+
+/* ============================================================
+   Waiter service board: stacked blocks, each a grid of cards.
+   One waiter with ten tables sees them all without swiping sideways.
+   ============================================================ */
+
+.waiter-service {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.waiter-lane-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  margin: 0 -24px;
+  padding: 10px 24px;
+  background: var(--bg, var(--surface-2));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.waiter-lane-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.waiter-lane-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.waiter-lane-tabs button b {
+  min-width: 24px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.waiter-lane-tabs button.on {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+.waiter-lane-tabs button.on b {
+  background: var(--on-brand);
+  color: var(--brand);
+}
+
+.waiter-lane-tabs button.lane-ready:not(.on) b {
+  background: var(--ready, #f5c211);
+  color: var(--ready-text, #5c4300);
+}
+
+.waiter-lane .column-description b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.waiter-lane-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.waiter-lane-grid > .kitchen-ticket {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.waiter-lane-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.waiter-lane-empty p {
+  margin: 0;
+}
+
+.waiter-ticket .ticket-guests-meta b {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* A served table is a short card: the dishes fold away until they are asked for */
+.waiter-ticket.is-served {
+  padding: 14px;
+}
+
+.waiter-ticket.is-served:not(.bill-asked) {
+  border-color: var(--line-strong);
+  box-shadow: inset 4px 0 0 var(--brand), var(--shadow-sm);
+}
+
+.waiter-ticket.is-served.bill-asked {
+  background: var(--surface-2);
+}
+
+.ticket-dishes {
+  margin-top: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.waiter-ticket.bill-asked .ticket-dishes {
+  background: var(--surface);
+}
+
+.ticket-dishes > summary {
+  min-height: var(--tap);
+  padding: 11px 12px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.ticket-dishes[open] > summary {
+  white-space: normal;
+}
+
+.ticket-dishes > ul {
+  margin: 0;
+  padding: 0 8px 8px;
+}
+
+/* Buttons sit two to a row; the main job and the cancel link take a full row */
+.waiter-ticket .waiter-ticket-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.waiter-ticket .waiter-ticket-actions > .ticket-action,
+.waiter-ticket .waiter-ticket-actions > .waiter-cancel-btn {
+  grid-column: 1 / -1;
+}
+
+.waiter-ticket .waiter-bill-btn,
+.waiter-ticket .waiter-secondary-btn {
+  padding: 8px 10px;
+}
+
+.waiter-ticket.is-served:not(.bill-asked) .waiter-bill-btn {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+/* Tablet: the header stays short so the tables get the screen */
+@media (max-width: 1200px) {
+  .waiter-tablet-shell .kitchen-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    padding: 10px 16px;
+  }
+
+  .waiter-tablet-shell .waiter-tab-switcher {
+    grid-column: 1 / -1;
+    order: 3;
+    width: 100%;
+  }
+
+  .waiter-tablet-shell .waiter-tab-switcher button {
+    flex: 1 0 auto;
+    justify-content: center;
+    min-height: var(--tap);
+  }
+
+  .waiter-tablet-shell .kitchen-main {
+    padding: 0 16px 32px;
+  }
+
+  .waiter-lane-tabs {
+    margin: 0 -16px;
+    padding: 8px 16px;
+  }
+
+  .waiter-lane-grid {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .waiter-lane-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.waiter-running-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-basis: 100%;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.waiter-running-note b {
+  color: var(--text);
+}
+
+.waiter-running-note button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.kitchen-more {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: var(--tap);
+  margin-top: 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* Waiter: this table holds a printed bill, the money still has to be carried to the counter. */
+.ticket-bill-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 8px 0 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--fs-sm);
+}
+.ticket-bill-out.late {
+  background: var(--danger);
+  color: #fff;
+}
+.waiter-ticket.bill-out.late {
+  border-color: var(--danger);
+}

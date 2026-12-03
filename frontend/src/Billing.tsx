@@ -1,10 +1,11 @@
-import { serviceRequest, refreshOrders, syncWorkspaceToServer, isDemoMode, refundList } from './admin/service'
+import { logoFor } from './admin/brand-logos'
+import { serviceRequest, refreshOrders, syncWorkspaceToServer, isDemoMode, refundList, tellBillPrinted } from './admin/service'
 import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Banknote, CreditCard, Smartphone, Undo2 } from 'lucide-react'
 import {
   buildWhatsAppUrl,
-  dataKey,
+  putWorkspaceRaw,
   dataSchema,
   money,
   restaurantTimeZone,
@@ -150,8 +151,6 @@ export default function Billing({
   const refunds = useRefunds(payment?.id)
   const refundedTotal = refunds.reduce((sum, refund) => sum + refund.amountCents, 0)
   const netPaidCents = Math.max(0, payableCents - refundedTotal)
-  // Only the demo install, or a bill that was paid in it, is marked as a demo.
-  const demoBill = isDemoMode() || payment?.source === 'demo'
   // The discount is always a percentage of the subtotal; a reopened receipt works it out from the saved amounts.
   const discountShown = payment ? (subtotalCents ? Math.round((discountCents * 1000) / subtotalCents) / 10 : 0) : discountPercent
 
@@ -178,7 +177,7 @@ export default function Billing({
         phone: headBrand.phone?.trim() || settings.phone,
         footer: headBrand.receiptFooter?.trim() || settings.receiptFooter?.trim(),
       }
-    : { logo: settings.logo, name: settings.name, address: settings.address, phone: settings.phone, footer: settings.receiptFooter?.trim() }
+    : { logo: logoFor(settings.name, settings.logo), name: settings.name, address: settings.address, phone: settings.phone, footer: settings.receiptFooter?.trim() }
   const together = shared.length > 2 ? 'All together' : 'Both together'
   const placeLabel = bill.mode === 'Dine-in' ? 'table ' + bill.table : 'takeaway'
   // A restaurant's part of the taxes is one amount; it carries the rate only when the bill has a single percentage tax.
@@ -256,8 +255,9 @@ export default function Billing({
         ...ws,
         records: { ...ws.records, messages: nextMessages },
       })
-      localStorage.setItem(dataKey, JSON.stringify(updated))
-      void syncWorkspaceToServer(updated)
+      putWorkspaceRaw(JSON.stringify(updated))
+      // The note for the guest is extra: the payment itself is already saved, so a failure here stays quiet.
+      void syncWorkspaceToServer(updated).catch(() => {})
       setDiscountMsgSent(msgText)
     } catch {
       // ignore storage errors
@@ -278,6 +278,8 @@ export default function Billing({
         received: method === 'Cash' ? received : (payableCents / 100).toFixed(2),
         discountPercent: discountPercent || undefined,
         taxes: appliedTaxes,
+        // What this screen shows. If a dish was added a second ago the server refuses instead of charging blind.
+        expectedCents: payableCents,
         // Card slip number or online transfer id, when the cashier typed one.
         reference: method === 'Cash' ? undefined : reference.trim() || undefined,
       })
@@ -341,10 +343,11 @@ export default function Billing({
     ) : (
       <section className="print-receipt">
         {head.logo && <img className="receipt-logo" src={head.logo} alt="" />}
-        <h2>{head.name}</h2>
+        {/* The logo already carries the restaurant's name; the name is printed only when there is no logo. */}
+        {!head.logo && <h2>{head.name}</h2>}
         {head.address && <p className="receipt-centre">{head.address}</p>}
         {head.phone && <p className="receipt-centre">{head.phone}</p>}
-        <h3>{payment ? (demoBill ? 'PAID · DEMO' : 'PAID') : 'UNPAID BILL'}</h3>
+        <h3>{payment ? 'PAID' : 'UNPAID BILL'}</h3>
         {picked ? (
           <p className="receipt-part">
             Part of order #{bill.id.slice(0, 6).toUpperCase()}, {placeLabel}
@@ -658,7 +661,6 @@ export default function Billing({
                               const pct = pendingDiscountPct
                               setDiscountPercent(pct)
                               setPendingDiscountPct(null)
-                              logDiscountNotification(pct, Math.round((subtotalCents * pct) / 100) / 100)
                             }}
                           >
                             Yes, give discount
@@ -894,6 +896,8 @@ export default function Billing({
                   onClick={() => {
                     setPrintMode('receipt')
                     setTimeout(() => window.print(), 50)
+                    // The unpaid bill is the one a waiter carries to the table.
+                    if (!payment && order.mode === 'Dine-in') tellBillPrinted(order.id)
                   }}
                 >
                   {receiptButton}

@@ -104,3 +104,69 @@
 .table-timer.stopped.waiting {
   box-shadow: inset 3px 0 0 var(--danger);
 }
+
+/* Tables booked for today, under the top bar on every screen (TodayBookings.tsx). */
+.today-bookings {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 16px 0;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--info-soft);
+  font-size: var(--fs-sm);
+}
+.today-bookings-title {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--info);
+}
+.today-bookings ul {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.today-bookings li {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.today-bookings li b {
+  color: var(--text);
+}
+.today-bookings li.soon {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.today-bookings li.late {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+@media (max-width: 700px) {
+  .today-bookings {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    margin: 8px 10px 0;
+  }
+}
+@media print {
+  .today-bookings {
+    display: none;
+  }
+}

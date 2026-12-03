@@ -11,11 +11,11 @@ const cashier = { id: 'cashier', name: 'Sara', role: 'cashier' }
 const owner = { id: 'owner', name: 'Owner', role: 'owner' }
 
 const item = (id: number, name: string, price: number, brand?: string) => ({ id: String(id), archived: false, values: { name, category: 'Food', price: String(price), available: 'Available', ...(brand ? { brand } : {}) } })
-/** Two restaurants on one floor: Bonewi (karahi, naan) and Pave Cafe (coffee). Naan was never given a restaurant. */
+/** Two restaurants on one floor: Bonwei (karahi, naan) and Pave Cafe (coffee). Naan was never given a restaurant. */
 const workspace = () => ({
   version: 1,
-  settings: { name: 'Food Court', brands: [{ id: 'bonewi', name: 'Bonewi' }, { id: 'pave', name: 'Pave Cafe' }] },
-  records: { menu: [item(1, 'Karahi', 1800, 'bonewi'), item(2, 'Flat White', 650, 'pave'), item(3, 'Naan', 150)] },
+  settings: { name: 'Food Court', brands: [{ id: 'bonwei', name: 'Bonwei' }, { id: 'pave', name: 'Pave Cafe' }] },
+  records: { menu: [item(1, 'Karahi', 1800, 'bonwei'), item(2, 'Flat White', 650, 'pave'), item(3, 'Naan', 150), item(9, 'Special', 500)] },
 })
 const order = (lines: { id: number; name: string; price: number; qty: number }[]) => ({ id: crypto.randomUUID(), mode: 'Dine-in', table: '01', note: '', lines })
 
@@ -39,22 +39,22 @@ test('every ordered dish is stamped with its restaurant; a dish without one goes
     ]),
     waiter
   )
-  assert.deepEqual(mixed.lines.map(line => line.brand), ['bonewi', 'pave', 'bonewi'])
+  assert.deepEqual(mixed.lines.map(line => line.brand), ['bonwei', 'pave', 'bonwei'])
   // Items added later are stamped too; more of an existing dish keeps its restaurant.
   addItemsToOrder(state, mixed.id, { lines: [{ id: 2, name: 'Flat White', price: 650, qty: 1 }, { id: 9, name: 'Special', price: 500, qty: 1 }] }, waiter)
-  assert.deepEqual(mixed.lines.map(line => [line.name, line.qty, line.brand]), [['Karahi', 1, 'bonewi'], ['Flat White', 3, 'pave'], ['Naan', 2, 'bonewi'], ['Special', 1, 'bonewi']])
+  assert.deepEqual(mixed.lines.map(line => [line.name, line.qty, line.brand]), [['Karahi', 1, 'bonwei'], ['Flat White', 3, 'pave'], ['Naan', 2, 'bonwei'], ['Special', 1, 'bonwei']])
 })
 
 test('a shared bill is divided fairly and the parts add up to the bill exactly', () => {
   const lines = [
-    { price: 1800, qty: 1, brand: 'bonewi' },
+    { price: 1800, qty: 1, brand: 'bonwei' },
     { price: 650, qty: 2, brand: 'pave' },
-    { price: 150, qty: 1, brand: 'bonewi' },
+    { price: 150, qty: 1, brand: 'bonwei' },
   ]
-  const brands = [{ id: 'bonewi', name: 'Bonewi' }, { id: 'pave', name: 'Pave Cafe' }]
+  const brands = [{ id: 'bonwei', name: 'Bonwei' }, { id: 'pave', name: 'Pave Cafe' }]
   // Subtotal 3,250.00; a discount and tax that do not divide evenly.
   const parts = brandShares(lines, brands, { discountCents: 32501, taxCents: 46801 })
-  assert.deepEqual(parts.map(part => [part.name, part.subtotalCents]), [['Bonewi', 195000], ['Pave Cafe', 130000]])
+  assert.deepEqual(parts.map(part => [part.name, part.subtotalCents]), [['Bonwei', 195000], ['Pave Cafe', 130000]])
   assert.equal(parts.reduce((sum, part) => sum + part.discountCents, 0), 32501)
   assert.equal(parts.reduce((sum, part) => sum + part.taxCents, 0), 46801)
   assert.equal(parts.reduce((sum, part) => sum + part.amountCents, 0), 325000 - 32501 + 46801)
@@ -78,7 +78,7 @@ test('one payment, one drawer, separate accounts: sales and refunds are counted 
   const payment = run(state => payOrder(state, data.id, { method: 'Cash', received: '4000', discountPercent: 10, taxes: [{ name: 'GST', kind: 'percent', value: 16 }] }, cashier))
   // 3,100 − 10% = 2,790 + 16% = 3,236.40
   assert.equal(payment.amountCents, 323640)
-  assert.deepEqual(payment.brands!.map(part => [part.id, part.subtotalCents]), [['bonewi', 180000], ['pave', 130000]])
+  assert.deepEqual(payment.brands!.map(part => [part.id, part.subtotalCents]), [['bonwei', 180000], ['pave', 130000]])
   assert.equal(payment.brands!.reduce((sum, part) => sum + part.amountCents, 0), 323640)
 
   // A refund on a shared bill must name the restaurant and can not exceed that restaurant's part.
@@ -91,14 +91,14 @@ test('one payment, one drawer, separate accounts: sales and refunds are counted 
   run(state => refundPayment(state, data.id, { id: crypto.randomUUID(), amount: '650', reason: 'Cold coffee', brand: 'pave' }, owner, 999999))
 
   const totals = brandTotals(db, '')
-  const bonewi = payment.brands!.find(part => part.id === 'bonewi')!
+  const bonwei = payment.brands!.find(part => part.id === 'bonwei')!
   assert.deepEqual(totals, [
-    { id: 'bonewi', name: 'Bonewi', bills: 1, salesCents: bonewi.amountCents, refundsCents: 0, netCents: bonewi.amountCents },
+    { id: 'bonwei', name: 'Bonwei', bills: 1, salesCents: bonwei.amountCents, refundsCents: 0, netCents: bonwei.amountCents },
     { id: 'pave', name: 'Pave Cafe', bills: 1, salesCents: pave.amountCents, refundsCents: 65000, netCents: pave.amountCents - 65000 },
   ])
   // The shift shows the same split next to the single cash drawer.
   const shift = currentShift(db)
   assert.equal(shift.salesCents.Cash, 323640)
   assert.equal(shift.expectedCashCents, 323640 - 65000)
-  assert.deepEqual(shift.brands.map(row => [row.name, row.netCents]), [['Bonewi', bonewi.amountCents], ['Pave Cafe', pave.amountCents - 65000]])
+  assert.deepEqual(shift.brands.map(row => [row.name, row.netCents]), [['Bonwei', bonwei.amountCents], ['Pave Cafe', pave.amountCents - 65000]])
 })

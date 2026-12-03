@@ -15,7 +15,7 @@ import {
   UserX,
   X,
 } from 'lucide-react'
-import { buildWhatsAppUrl, dataKey, dataSchema, localDate, type AdminData, type Entry } from './model'
+import { buildWhatsAppUrl, workspaceInHand, localDate, type AdminData, type Entry } from './model'
 import { prepareMenuPhoto } from './menu-photo'
 import { OFFER_AUDIENCES, OFFER_TEMPLATES, offerRecipients, personalizeOffer, sentIdsOf } from './offer-utils'
 import './Offers.css'
@@ -110,8 +110,7 @@ export default function Offers({
   /** Latest saved workspace, so a long send never overwrites changes made meanwhile on other stations. */
   function latestData(): AdminData {
     try {
-      const raw = localStorage.getItem(dataKey)
-      return raw ? dataSchema.parse(JSON.parse(raw)) : data
+      return workspaceInHand() || data
     } catch {
       return data
     }

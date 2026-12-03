@@ -52,7 +52,7 @@ export const EMPLOYMENT_TYPES: Record<EmployeeProfile['employmentType'], string>
   probation: 'On probation',
 }
 export type Leave = { id: string; employeeId: string; date: string; kind: 'paid' | 'unpaid' | 'sick'; note: string; by: string }
-export type Adjustment = { id: string; employeeId: string; month: string; kind: 'bonus' | 'deduction' | 'advance'; amountCents: number; note: string; by: string; at: string }
+export type Adjustment = { id: string; employeeId: string; month: string; kind: 'bonus' | 'deduction' | 'advance'; amountCents: number; note: string; by: string; at: string; carriedFrom?: string }
 export type Device = { sn: string; name: string; approved: boolean; lastSeen: string; lastPunch: string }
 export type Settings = { timeZone: string; dayBasis: number; latesPerDayCut: number; overtimeAfterMin: number; overtimeRate: number }
 export type Punch = { id: string; employeeId: string; pin: string; at: string; source: 'device' | 'kiosk' | 'manual' | 'import'; device: string; note: string; by: string }
@@ -96,6 +96,10 @@ export type PayLine = {
   deductionCents: number
   advanceCents: number
   netCents: number
+  /** Advances and deductions the pay could not cover (months finalised before this was added do not have it). */
+  carryCents?: number
+  /** Last working day of someone who left during or after the month. */
+  leftDate?: string
 }
 export type Payroll = { month: string; status: 'draft' | 'final' | 'paid'; lines: PayLine[]; finalizedAt?: string; paidAt?: string }
 export type HrData = {
@@ -108,6 +112,8 @@ export type HrData = {
   settings: Settings
   now: string
   permissions: { pay: boolean; deletePunch: boolean }
+  /** Where a machine on the same network finds the server. */
+  network?: { port: number; open: boolean; addresses: string[] }
 }
 
 export async function hrApi<T = unknown>(path: string, body?: unknown): Promise<T> {

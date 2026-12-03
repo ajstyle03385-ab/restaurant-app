@@ -1,3 +1,4 @@
+import { builtInLogo } from './brand-logos'
 import type { CSSProperties } from 'react'
 import type { AdminData, Brand } from './model'
 
@@ -34,7 +35,8 @@ export function brandStyle(brand: Pick<Brand, 'color'> | undefined): CSSProperti
 /** The restaurants of this place, or an empty list while it runs as a single restaurant (fewer than two set up). */
 export function brandsOf(settings: AdminData['settings']): Brand[] {
   const brands = settings.brands || []
-  return brands.length >= 2 ? brands : []
+  // Bonwei and Pavé Cafe carry their own logo even when none was uploaded.
+  return brands.length >= 2 ? brands.map(brand => (brand.logo ? brand : { ...brand, logo: builtInLogo(brand.name) || undefined })) : []
 }
 
 /** Which restaurant a menu item belongs to: the one set on it, or the first for an item that was never given one. */

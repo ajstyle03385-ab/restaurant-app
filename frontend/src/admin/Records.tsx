@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import Pager from './Pager'
+import { usePage } from './usePage'
 import { prepareMenuPhoto } from './menu-photo'
 import { Archive, CheckCircle2, Pencil, Plus, RotateCcw, Search, Sparkles } from 'lucide-react'
 import { money, validateEntry, type Brand, type Entry, type Module, type Station } from './model'
@@ -160,6 +162,8 @@ export default function Records({
       .toLowerCase()
     return searchable.includes(query.toLowerCase())
   })
+  // Thirty rows at a time: a menu of 300 dishes or 5,000 members stays quick to scroll and search.
+  const listPage = usePage(visible, 30, [module.id, query, categoryFilter, archived].join('|'))
 
   // Module-specific summary metrics
   const renderSummaryCards = () => {
@@ -458,7 +462,7 @@ export default function Records({
             </tr>
           </thead>
           <tbody>
-            {visible.map(item => (
+            {listPage.rows.map(item => (
               <tr key={item.id}>
                 {module.id === 'menu' && (
                   <td>
@@ -612,6 +616,7 @@ export default function Records({
             ))}
           </tbody>
         </table>
+        <Pager view={listPage} noun={module.title.toLowerCase()} />
         {!visible.length && (
           <div className="module-empty">
             <Sparkles size={26} />
@@ -621,7 +626,7 @@ export default function Records({
         )}
       </div>
       <p className="record-count">
-        Showing {visible.length} {module.title.toLowerCase()} · Changes sync automatically to all stations.
+        {visible.length} {module.title.toLowerCase()} · Changes sync automatically to all stations.
       </p>
     </section>
   )

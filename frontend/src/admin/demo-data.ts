@@ -1,4 +1,4 @@
-import { dataKey, orderKey, dataSchema, orderListSchema, initialData, localDate, ensurePkrWorkspace, type AdminData, type Entry, type Order } from './model'
+import { orderKey, workspaceInHand, putWorkspaceRaw, orderListSchema, initialData, localDate, ensurePkrWorkspace, ordersInHand, type AdminData, type Entry, type Order } from './model'
 
 const version = 3
 
@@ -76,7 +76,7 @@ export function seedDemoWorkspace(data: AdminData, orders: Order[], now = new Da
         phone: '03098130583',
         type: 'Auto Birthday Wish',
         discount: 'Birthday',
-        text: '🎂 Happy Birthday! Wishing you a wonderful celebration from Table & Co.! Visit us today with Member ID MEM-1001 for your special 20% Birthday treat.',
+        text: '🎂 Happy Birthday! Wishing you a wonderful celebration from Bonwei! Visit us today with Member ID MEM-1001 for your special 20% Birthday treat.',
         sentAt: new Date().toISOString(),
         sentBy: 'Auto Birthday System (No Allow)',
       },
@@ -157,29 +157,34 @@ export function setSampleData(on: boolean) {
   sampleData = on
 }
 
+let branchName = ''
+/** The branch's name as the owner gave it in Branches; a new branch carries it until its own settings are saved. */
+export function setBranchName(name: string) {
+  branchName = name.trim().slice(0, 100)
+}
+
 /** What a new restaurant starts with: tables to rename, and an empty menu to fill in. */
 function emptyRestaurant(): AdminData {
   const start = initialData()
-  return { ...start, settings: { ...start.settings, name: 'My Restaurant' }, records: { ...start.records, menu: [] } }
+  return { ...start, settings: { ...start.settings, name: branchName || 'Bonwei' }, records: { ...start.records, menu: [] } }
 }
 
 export function loadDemoWorkspace() {
   let data: AdminData = sampleData ? initialData() : emptyRestaurant()
   try {
-    const raw = localStorage.getItem(dataKey)
-    if (raw) {
-      const parsed = dataSchema.safeParse(JSON.parse(raw))
-      if (parsed.success) {
-        data = ensurePkrWorkspace(parsed.data)
-        if (data !== parsed.data) localStorage.setItem(dataKey, JSON.stringify(data))
-      }
+    // Read once per change: the same object comes back until the workspace changes, so a screen that
+    // refreshes every few seconds does not redraw (or re-read megabytes of menu) for nothing.
+    const held = workspaceInHand()
+    if (held) {
+      data = ensurePkrWorkspace(held)
+      if (data !== held) putWorkspaceRaw(JSON.stringify(data))
     }
   } catch {
     data = sampleData ? initialData() : emptyRestaurant()
   }
-  let orders: Order[] = []
+  let orders: Order[] = ordersInHand() || []
   try {
-    const rawOrders = localStorage.getItem(orderKey)
+    const rawOrders = ordersInHand() ? null : localStorage.getItem(orderKey)
     if (rawOrders) {
       const parsedOrders = orderListSchema.safeParse(JSON.parse(rawOrders))
       if (parsedOrders.success) orders = parsedOrders.data
@@ -192,7 +197,7 @@ export function loadDemoWorkspace() {
   if (data.demoSeedVersion !== version) {
     try {
       localStorage.setItem(orderKey, JSON.stringify(seeded.orders))
-      localStorage.setItem(dataKey, JSON.stringify(seeded.data))
+      putWorkspaceRaw(JSON.stringify(seeded.data))
     } catch {
       // Ignore storage quota errors
     }

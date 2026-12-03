@@ -16,6 +16,8 @@ import {
   importPunches,
   parseAttLog,
   reopenPayroll,
+  getAdjustments,
+  getEmployees,
   HrError,
 } from './hr-service.js'
 
@@ -155,4 +157,61 @@ test('full staff profile without a login; bank details stay owner-only', () => {
   assert.equal(edited.bank!.bankName, 'HBL')
   assert.equal(edited.salaryCents, 2500000)
   assert.throws(() => saveEmployee(db, owner, undefined, { name: 'X', pin: '202', joinDate: '2026-11-10', profile: { birthDate: '10/10/1990' } }), HrError)
+})
+
+test('someone who left during the month still gets a slip, paid up to the last day', () => {
+  const { db, ali, usman } = setup()
+  // Ali (monthly 30,000, Sundays off) works 2–14 November and leaves on the 14th.
+  for (let day = 2; day <= 14; day++) {
+    const date = `2026-11-${String(day).padStart(2, '0')}`
+    if (new Date(date + 'T00:00:00Z').getUTCDay() === 0) continue
+    addPunch(db, { pin: '101', at: `${date} 09:00:00`, source: 'device' })
+    addPunch(db, { pin: '101', at: `${date} 17:00:00`, source: 'device' })
+  }
+  saveEmployee(db, owner, ali.id, { name: 'Ali', pin: '101', shiftId: ali.shiftId, joinDate: '2026-11-01', active: false, profile: { leftDate: '2026-11-14' } })
+
+  const november = computePayroll(db, '2026-11', '2026-12-01 10:00:00')
+  const line = november.find(l => l.employeeId === ali.id)!
+  assert.ok(line, 'the leaver is on the November payroll')
+  assert.equal(line.leftDate, '2026-11-14')
+  assert.equal(line.present, 12)
+  assert.equal(line.absent, 0, 'days after leaving are not absences')
+  assert.equal(line.notJoined, 16, '15–30 November')
+  assert.equal(line.netCents, 3000000 - 16 * 100000)
+  assert.ok(!computePayroll(db, '2026-12', '2026-12-20 10:00:00').some(l => l.employeeId === ali.id), 'and gone from the next month')
+  // The attendance sheet of that month keeps the row; today's list does not.
+  assert.ok(attendance(db, '2026-11-01', '2026-11-30', '2026-12-01 10:00:00').days.some(d => d.employeeId === ali.id))
+  assert.ok(!attendance(db, '2026-12-01', '2026-12-01', '2026-12-01 10:00:00').days.some(d => d.employeeId === ali.id))
+
+  // Marked as left without a date: today. Brought back: the date goes, so old months are not cut by it later.
+  saveEmployee(db, owner, usman.id, { name: 'Usman', pin: '102', joinDate: '2026-11-01', active: false })
+  assert.match(getEmployees(db).find(e => e.id === usman.id)!.profile!.leftDate, /^\d{4}-\d{2}-\d{2}$/)
+  saveEmployee(db, owner, ali.id, { name: 'Ali', pin: '101', joinDate: '2026-11-01', active: true, profile: { leftDate: '2026-11-14' } })
+  assert.equal(getEmployees(db).find(e => e.id === ali.id)!.profile!.leftDate, '')
+})
+
+test('an advance bigger than the pay is carried to the next month, and reopening takes it back', () => {
+  const { db, usman } = setup()
+  // Usman (1,500 a day) works two nights in November and took a 10,000 advance.
+  for (const day of ['02', '03']) {
+    addPunch(db, { pin: '102', at: `2026-11-${day} 18:00:00`, source: 'device' })
+    addPunch(db, { pin: '102', at: `2026-11-${String(Number(day) + 1).padStart(2, '0')} 02:00:00`, source: 'device' })
+  }
+  addAdjustment(db, owner, { employeeId: usman.id, month: '2026-11', kind: 'advance', amount: 10000 })
+  const draft = computePayroll(db, '2026-11', '2026-12-01 10:00:00').find(l => l.employeeId === usman.id)!
+  assert.equal(draft.netCents, 0)
+  assert.equal(draft.carryCents, 1000000 - 2 * 150000)
+
+  finalizePayroll(db, owner, '2026-11', '2026-12-01 10:00:00')
+  const carried = getAdjustments(db).filter(a => a.carriedFrom === '2026-11')
+  assert.deepEqual(carried.map(a => [a.employeeId, a.month, a.kind, a.amountCents]), [[usman.id, '2026-12', 'advance', 700000]])
+  assert.equal(computePayroll(db, '2026-12', '2026-12-01 10:00:00').find(l => l.employeeId === usman.id)!.advanceCents, 700000)
+
+  // December finalised: November can not be reopened under it.
+  finalizePayroll(db, owner, '2026-12', '2026-12-01 10:00:00')
+  assert.throws(() => reopenPayroll(db, owner, '2026-11'), (e: HrError) => e.status === 409 && /Reopen 2026-12 first/.test(e.message))
+  reopenPayroll(db, owner, '2026-12')
+  reopenPayroll(db, owner, '2026-11')
+  assert.equal(getAdjustments(db).filter(a => a.carriedFrom).length, 0, 'the carried advance is gone, the original stays')
+  assert.equal(getAdjustments(db).length, 1)
 })

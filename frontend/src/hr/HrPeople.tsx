@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import EmployeeDocuments from './EmployeeDocuments'
+import EmployeeDocuments, { DocumentQueue } from './EmployeeDocuments'
+import { uploadDocument, type QueuedDocument } from './documents'
 import { Pencil, Plus, Printer, Search, UserRound, X } from 'lucide-react'
 import {
   DAYS,
@@ -189,6 +190,8 @@ function EmployeeForm({ data, employee, onClose, onDone }: { data: HrData; emplo
   const [bank, setBank] = useState<EmployeeBank>(employee?.bank || { method: 'cash', bankName: '', accountTitle: '', accountNumber: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [queued, setQueued] = useState<QueuedDocument[]>([])
+  const [uploading, setUploading] = useState(false)
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm(prev => ({ ...prev, [key]: value }))
   const setP = <K extends keyof EmployeeProfile>(key: K, value: EmployeeProfile[K]) => setProfile(prev => ({ ...prev, [key]: value }))
   const setB = <K extends keyof EmployeeBank>(key: K, value: EmployeeBank[K]) => setBank(prev => ({ ...prev, [key]: value }))
@@ -207,19 +210,36 @@ function EmployeeForm({ data, employee, onClose, onDone }: { data: HrData; emplo
     setBusy(true)
     setError('')
     try {
-      await hrApi(employee ? `employees/${employee.id}` : 'employees', {
+      const { result } = await hrApi<{ result: Employee }>(employee ? `employees/${employee.id}` : 'employees', {
         ...form,
         active,
         salary: data.permissions.pay ? Number(form.salary) || 0 : undefined,
-        profile: { ...profile, leftDate: active ? profile.leftDate : profile.leftDate || data.now.slice(0, 10) },
+        // The server stamps today when this save marks them as left; an old record without a date stays without one.
+        profile,
         bank: data.permissions.pay ? bank : undefined,
       })
+      // The employee is saved by now, so a file that fails is reported and never undoes the record.
+      const failed: string[] = []
+      if (queued.length) setUploading(true)
+      for (const item of queued) {
+        try {
+          await uploadDocument(result.id, item.kind, item.title, item.file)
+        } catch {
+          failed.push(item.title)
+        }
+      }
+      const files = !queued.length
+        ? ''
+        : failed.length
+          ? ` ${failed.length} of ${queued.length} documents could not be uploaded (${failed.join(', ')}). Open the profile and add them again.`
+          : ` ${queued.length} ${queued.length === 1 ? 'document' : 'documents'} saved.`
       onClose()
-      onDone(`${form.name} ${employee ? (active ? 'saved' : 'marked as left') : 'added'}.`)
+      onDone(`${form.name} ${employee ? (active ? 'saved' : 'marked as left') : 'added'}.${files}`)
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not save.')
     } finally {
       setBusy(false)
+      setUploading(false)
     }
   }
 
@@ -375,6 +395,9 @@ function EmployeeForm({ data, employee, onClose, onDone }: { data: HrData; emplo
             </Field>
           </Section>
 
+          <DocumentQueue queued={queued} onChange={setQueued} disabled={busy} />
+          {employee && <p className="store-muted hr-tip">Files already saved for {employee.name} are on the profile (tap the name in the list).</p>}
+
           {error && <p className="store-error">{error}</p>}
           <div className="store-form-actions hr-form-actions">
             {employee && (
@@ -387,7 +410,7 @@ function EmployeeForm({ data, employee, onClose, onDone }: { data: HrData; emplo
               Cancel
             </button>
             <button className="store-btn" disabled={busy}>
-              {busy ? 'Saving…' : employee ? 'Save changes' : 'Add employee'}
+              {uploading ? 'Uploading documents…' : busy ? 'Saving…' : employee ? 'Save changes' : 'Add employee'}
             </button>
           </div>
         </form>

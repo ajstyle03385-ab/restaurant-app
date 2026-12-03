@@ -2061,3 +2061,336 @@
     width: 100%;
   }
 }
+
+/* ============================================================
+   Counter: bills to collect (cards) and paid bills (short rows)
+   ============================================================ */
+
+.cashier-summary > div.kpi-alert {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.cashier-summary > div.kpi-alert > svg {
+  background: var(--surface);
+  color: var(--warn);
+}
+
+.cashier-due {
+  margin-bottom: 24px;
+}
+
+.cashier-due .cashier-orders-heading {
+  padding-bottom: 16px;
+}
+
+.cashier-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 280px;
+  max-width: 420px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-3);
+}
+
+.cashier-search:focus-within {
+  border-color: var(--brand);
+}
+
+.cashier-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-md);
+}
+
+.cashier-due-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  padding: 0 24px 20px;
+}
+
+.cashier-due-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+/* The guest has asked for the bill: this one is first in line */
+.cashier-due-card.asked {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 2px var(--warn-soft), var(--shadow-sm);
+}
+
+.cashier-due-card > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cashier-due-card > header strong {
+  display: block;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.cashier-due-card > header small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.cashier-due-card .cashier-bill-req-pill,
+.cashier-due-card .cashier-prio {
+  align-self: flex-start;
+  margin-left: 0;
+}
+
+.cashier-due-items {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.cashier-due-card > footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.cashier-due-amount {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cashier-due-card .cashier-row-actions {
+  flex-wrap: nowrap;
+  margin-top: 0;
+}
+
+.cashier-due-card .counter-bill-button {
+  flex: 1 1 auto;
+}
+
+/* Paid bills */
+.cashier-paid .cashier-filters {
+  padding-top: 0;
+}
+
+.cashier-method-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.cashier-method-tabs button {
+  min-height: calc(var(--tap) - 8px);
+  padding: 0 16px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.cashier-method-tabs button.on {
+  background: var(--surface);
+  color: var(--brand);
+  box-shadow: var(--shadow-sm);
+}
+
+.cashier-table-wrap table.cashier-paid-table {
+  min-width: 720px;
+  font-size: var(--fs-sm);
+}
+
+.cashier-table-wrap table.cashier-paid-table td {
+  padding: 10px 16px;
+  vertical-align: middle;
+}
+
+.cashier-paid-table td small {
+  display: block;
+}
+
+.cashier-paid-table .cashier-items-cell {
+  max-width: 340px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+}
+
+.cashier-receipt-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cashier-receipt-cell .counter-serve-button {
+  margin-right: 6px;
+}
+
+.cashier-receipt-button {
+  min-height: calc(var(--tap) - 6px);
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.cashier-receipt-button:hover:not(:disabled) {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.cashier-receipt-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .cashier-due-grid {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    padding: 0 16px 16px;
+  }
+
+  /* A paid bill on a tablet or phone: who and how much on top, the rest underneath */
+  .cashier-table-wrap table.cashier-paid-table {
+    min-width: 0;
+  }
+
+  .cashier-table-wrap table.cashier-paid-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 16px;
+    padding: 12px 16px;
+  }
+
+  .cashier-table-wrap table.cashier-paid-table td {
+    padding: 0;
+    grid-column: auto;
+    text-align: left;
+  }
+
+  .cashier-table-wrap table.cashier-paid-table td:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .cashier-table-wrap table.cashier-paid-table td:nth-child(2n) {
+    text-align: right;
+  }
+
+  .cashier-paid-table .cashier-items-cell {
+    max-width: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .cashier-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .cashier-due-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cashier-method-tabs {
+    display: flex;
+    width: 100%;
+  }
+
+  .cashier-method-tabs button {
+    flex: 1;
+  }
+}
+
+/* The date picker inside the filter row keeps its own look: From and To side by side */
+.cashier-filters .date-range label {
+  flex: 0 0 auto;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.cashier-filters .date-range input[type='date'] {
+  width: auto;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+}
+
+/* A printed bill that is out with the waiter: the money has not reached the counter yet. */
+.cashier-bills-out {
+  display: inline-block;
+  margin: 8px 0 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--fs-sm);
+}
+.cashier-bills-out.late {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.cashier-bill-out-pill {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.cashier-bill-out-pill.late {
+  background: var(--danger);
+  color: #fff;
+}
+.cashier-due-card.bill-out {
+  border-color: var(--info);
+}
+.cashier-due-card.bill-out.late {
+  border-color: var(--danger);
+  box-shadow: inset 4px 0 0 var(--danger), var(--shadow-sm);
+}

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { dataFile } from './data-home.js'
 
 /**
  * Automatic backups. Once a day (and at every start, if today's is missing) every database of every branch
@@ -16,7 +17,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 const KEEP_DAYS = 14
 
 /** The folder holding all restaurant data: where the first branch's orders database lives. */
-export const dataRoot = () => dirname(resolve(process.env.ORDER_DATABASE_PATH || join('data', 'orders.sqlite')))
+export const dataRoot = () => dirname(dataFile('ORDER_DATABASE_PATH', 'orders.sqlite'))
 export const backupRoot = () => resolve(process.env.BACKUP_PATH || join(dataRoot(), 'backups'))
 
 const stamp = (date: Date) => date.toISOString().slice(0, 10)
@@ -55,30 +56,41 @@ function mirrorNewFiles(from: string, to: string) {
 export function runBackup(now = new Date(), root = dataRoot(), target = backupRoot()) {
   const result = { folder: join(target, stamp(now)), databases: 0, photos: 0, failed: [] as string[], skipped: false, removed: [] as string[] }
   if (!existsSync(root)) return { ...result, skipped: true }
-  if (existsSync(result.folder)) {
-    result.skipped = true
-  } else {
-    // Written under a temporary name first, so a half-finished backup is never mistaken for a good one.
-    const working = result.folder + '.partial'
-    rmSync(working, { recursive: true, force: true })
-    for (const source of databasesUnder(root, target)) {
-      const destination = join(working, relative(root, source))
-      mkdirSync(dirname(destination), { recursive: true })
+  // Written under a temporary name first and moved into place in one step, so a half-finished backup is never
+  // mistaken for a good one. A database that could not be copied (busy, damaged) is tried again at the next
+  // check the same day: only the ones missing from today's folder are copied.
+  const working = result.folder + '.partial'
+  rmSync(working, { recursive: true, force: true })
+  const copied: string[] = []
+  for (const source of databasesUnder(root, target)) {
+    const name = relative(root, source)
+    if (existsSync(join(result.folder, name))) continue
+    const destination = join(working, name)
+    mkdirSync(dirname(destination), { recursive: true })
+    try {
+      const db = new DatabaseSync(source, { readOnly: true })
       try {
-        const db = new DatabaseSync(source, { readOnly: true })
-        try {
-          db.prepare('VACUUM INTO ?').run(destination)
-          result.databases++
-        } finally {
-          db.close()
-        }
-      } catch (error) {
-        result.failed.push(relative(root, source) + ': ' + (error instanceof Error ? error.message : String(error)))
+        db.prepare('VACUUM INTO ?').run(destination)
+        copied.push(name)
+      } finally {
+        db.close()
       }
+    } catch (error) {
+      rmSync(destination, { force: true })
+      result.failed.push(name + ': ' + (error instanceof Error ? error.message : String(error)))
     }
-    if (result.databases) cpSync(working, result.folder, { recursive: true })
-    rmSync(working, { recursive: true, force: true })
   }
+  if (copied.length && !existsSync(result.folder)) {
+    renameSync(working, result.folder)
+  } else {
+    for (const name of copied) {
+      mkdirSync(dirname(join(result.folder, name)), { recursive: true })
+      renameSync(join(working, name), join(result.folder, name))
+    }
+  }
+  rmSync(working, { recursive: true, force: true })
+  result.databases = copied.length
+  result.skipped = !copied.length && !result.failed.length
 
   // Invoice photos and employee documents never change once saved, so they are copied once, not every day.
   for (const folder of uploadFolders(root, target)) result.photos += mirrorNewFiles(folder, join(target, 'uploads', relative(root, folder)))
@@ -115,7 +127,8 @@ export function startBackups() {
   const run = () => {
     try {
       const done = runBackup()
-      if (!done.skipped) console.log(`Backup saved: ${done.databases} databases in ${done.folder}` + (done.failed.length ? ` (FAILED: ${done.failed.join('; ')})` : ''))
+      if (done.databases) console.log(`Backup saved: ${done.databases} databases in ${done.folder}`)
+      if (done.failed.length) console.error(`BACKUP INCOMPLETE, will try again: ${done.failed.join('; ')}`)
     } catch (error) {
       console.error('Backup failed', error)
     }

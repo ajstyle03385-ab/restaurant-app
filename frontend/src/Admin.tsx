@@ -1,8 +1,10 @@
-import { refreshOrders, advanceSharedOrder, setHistoryDays, syncWorkspaceToServer, subscribeRealtime } from './admin/service'
+import { refreshOrders, advanceSharedOrder, setHistoryDays, syncWorkspaceToServer, subscribeRealtime, refundList, isDemoMode } from './admin/service'
 import { usePayments } from './admin/usePayments'
 import { loadPayments } from './admin/payments'
 import { restaurantTimeZone, TIME_ZONES } from './admin/model'
 import { useEffect, useRef, useState } from 'react'
+import Pager from './admin/Pager'
+import { usePage } from './admin/usePage'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   Download,
@@ -33,6 +35,8 @@ import {
 import Records from './admin/Records'
 import Billing from './Billing'
 import { loadDemoWorkspace } from './admin/demo-data'
+import DateRange from './admin/DateRange'
+import { inDates, type Dates } from './admin/dates'
 import Overview from './admin/Overview'
 import Offers from './admin/Offers'
 import Store from './Store'
@@ -52,7 +56,7 @@ import TableBookingBadge from './admin/TableBookingBadge'
 import TableTimer from './admin/TableTimer'
 import { bookingsForTable } from './admin/bookings'
 import {
-  dataKey,
+  putWorkspaceRaw,
   orderKey,
   dataSchema,
   initialData,
@@ -83,7 +87,8 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All')
-  const [day, setDay] = useState('')
+  /** Financial reports: the days looked at. Empty = everything loaded (3 months). */
+  const [dates, setDates] = useState<Dates>({ from: '', to: '' })
   const [settings, setSettings] = useState(initialData().settings)
   // The identity form is a draft: the refresh every few seconds must not undo what is being typed or picked.
   const settingsDirty = useRef(false)
@@ -135,6 +140,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
           setError('')
         } catch {
           setOrders(localOrders)
+          setError('The restaurant server can not be reached. These figures may be old.')
         }
       } catch {
         setError('Saved data could not be loaded. No records have been overwritten.')
@@ -159,12 +165,21 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
   function save(next: AdminData) {
     try {
       const validated = dataSchema.parse(next)
-      localStorage.setItem(dataKey, JSON.stringify(validated))
+      putWorkspaceRaw(JSON.stringify(validated))
       setData(validated)
       // The top bar shows the restaurant's name and logo: it follows what was just saved at once.
       window.dispatchEvent(new Event('restaurant-workspace-changed'))
-      void syncWorkspaceToServer(validated)
-      setNotice('Saved & synced across all connected stations.')
+      setNotice('Saving…')
+      syncWorkspaceToServer(validated)
+        .then(() => setNotice(current => (current === 'Saving…' ? 'Saved & synced across all connected stations.' : current)))
+        .catch(error => {
+          setNotice('')
+          setError(error instanceof Error ? error.message : 'Not saved. Check the connection and do it again.')
+          const real = loadDemoWorkspace().data
+          setData(real)
+          if (!settingsDirty.current) setSettings(real.settings)
+          window.dispatchEvent(new Event('restaurant-workspace-changed'))
+        })
       return true
     } catch {
       setError('Unable to save. Browser storage is unavailable or full.')
@@ -233,16 +248,19 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
     r => !r.archived && r.values.date === today && r.values.status === 'Booked'
   ).length
 
-  const expenseRows = (data.records.expenses || []).filter(item => !item.archived && (!day || item.values.date === day))
+  const expenseRows = (data.records.expenses || []).filter(item => !item.archived && inDates(item.values.date, dates))
   const purchaseRows = (data.records.purchases || []).filter(
-    item => !item.archived && (!day || item.values.date === day)
+    item => !item.archived && inDates(item.values.date, dates)
   )
-  const reportOrders = orders.filter(order => !day || localDate(order.created) === day)
-  const reportPayments = payments.filter(p => !day || localDate(p.created) === day)
+  const reportOrders = orders.filter(order => inDates(localDate(order.created), dates))
+  const reportPayments = payments.filter(p => inDates(localDate(p.created), dates))
   const expenses = expenseRows.reduce((sum, row) => sum + Number(row.values.amount), 0)
   const purchasesTotal = purchaseRows.reduce((sum, row) => sum + Number(row.values.amount), 0)
   const orderValue = reportOrders.reduce((sum, row) => sum + row.total, 0)
-  const collectedValue = reportPayments.reduce((sum, p) => sum + p.amountCents, 0) / 100
+  // Collected is what stayed in the till: payments of the day minus the refunds given that day.
+  const reportRefunds = refundList().filter(refund => inDates(localDate(refund.created), dates))
+  const collectedValue =
+    (reportPayments.reduce((sum, p) => sum + p.amountCents, 0) - reportRefunds.reduce((sum, refund) => sum + refund.amountCents, 0)) / 100
   const module = modules.find(item => item.id === section)
 
   const sidebarGroups = [
@@ -344,22 +362,19 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
     />
   )
 
+  // The full list (Orders & Kitchen): newest first, thirty at a time. A whole day of tickets drawn at once
+  // froze the screen.
+  const listedOrders = orders
+    .filter(
+      order =>
+        (filter === 'All' || order.status === filter) &&
+        (order.id + order.table + (order.waiterName || '') + order.lines.map(line => line.name).join(' ')).toLowerCase().includes(query.toLowerCase())
+    )
+    .reverse()
+  const orderListPage = usePage(listedOrders, 30, filter + '|' + query)
   const tickets = (all: boolean) => (
     <div className="ticket-list">
-      {(all ? orders : active)
-        .filter(
-          order =>
-            (!all || filter === 'All' || order.status === filter) &&
-            (!all ||
-              (
-                order.id +
-                order.table +
-                (order.waiterName || '') +
-                order.lines.map(line => line.name).join(' ')
-              )
-                .toLowerCase()
-                .includes(query.toLowerCase()))
-        )
+      {(all ? orderListPage.rows : active)
         .map(order => {
           const isPaid = paidIds.has(order.id)
           return (
@@ -518,6 +533,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             orders={orders}
             go={go}
             onSaveData={save}
+            lowStock={storeSummary.lowStock}
             onSelectBillOrder={setBillOrder}
             onAdvanceOrder={order => void advance(order)}
           />
@@ -771,6 +787,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
               </div>
             </div>
             <div className="full-orders">{tickets(true)}</div>
+            <Pager view={orderListPage} noun="orders" />
           </section>
         ) : section === 'reports' ? (
           <section>
@@ -808,15 +825,8 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             </div>
 
             <div className="record-toolbar">
-              <label className="date-filter-label">
-                Filter by date:
-                <input type="date" value={day} onChange={e => setDay(e.target.value)} />
-              </label>
-              {day && (
-                <button className="outline-button" onClick={() => setDay('')}>
-                  Show All Dates
-                </button>
-              )}
+              <DateRange value={dates} onChange={setDates} max={today} />
+              {!dates.from && !dates.to && <small className="store-muted">All dates of the last 3 months. Pick dates for any other period.</small>}
             </div>
 
             <div className="report-ledger">
@@ -893,7 +903,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             <div className="module-header-bar">
               <div className="module-caption">
                 <h1>Settings, Data & Backup</h1>
-                <p>Configure restaurant profile for receipts, export/restore JSON backups, or clean sample data.</p>
+                <p>Configure the restaurant profile for receipts and export or restore a backup file.</p>
               </div>
             </div>
             <TaxSettings
@@ -930,7 +940,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                       required={key === 'name'}
                       maxLength={key === 'name' ? 100 : key === 'phone' ? 40 : 250}
                       placeholder={
-                        key === 'phone' ? '+1 (555) 234-5678' : key === 'address' ? '120 Main St, Suite 100' : ''
+                        key === 'phone' ? '+92 300 1234567' : key === 'address' ? 'Street, area, city' : ''
                       }
                       value={settings[key]}
                       onChange={e => editSettings({ [key]: e.target.value })}
@@ -968,9 +978,9 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
             <div className="backup-panel">
               <Package size={25} />
               <div>
-                <h2>Backup Export, Restore & Sample Data Cleanup</h2>
+                <h2>{isDemoMode() ? 'Backup Export, Restore & Sample Data Cleanup' : 'Backup Export & Restore'}</h2>
                 <p>
-                  Download a complete JSON snapshot, restore from a previous backup file, or remove sample demo entries.
+                  Download a complete JSON snapshot of the menu, tables and settings, or restore from a previous backup file.
                 </p>
               </div>
               <div className="button-row push-right">
@@ -1001,10 +1011,12 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
                     }}
                   />
                 </label>
-                <button type="button" className="outline-button danger-outline" onClick={clearDemoRecords}>
+{isDemoMode() && (
+                  <button type="button" className="outline-button danger-outline" onClick={clearDemoRecords}>
                   <Trash2 size={15} />
                   Clear Sample Demo Records
                 </button>
+                )}
               </div>
             </div>
           </section>
@@ -1036,7 +1048,7 @@ export default function Admin({ role = 'owner' }: { role?: 'owner' | 'manager' }
 
       {billOrder && (
         <Billing
-          order={billOrder}
+          order={orders.find(order => order.id === billOrder.id) || billOrder}
           cashier="Owner / Admin"
           canRefund
           onClose={() => setBillOrder(null)}

@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname } from 'node:path'
+import { dataFile } from './data-home.js'
 import session from 'express-session'
 import { migrateStaff } from './staff-service.js'
 import { migrateBranches } from './branches.js'
@@ -10,7 +11,7 @@ let db: DatabaseSync | undefined
 /** Staff logins live next to the other restaurant data, so one folder holds everything to back up. */
 export function staffDatabase() {
   if (!db) {
-    const path = resolve(process.env.STAFF_DATABASE_PATH || 'data/staff.sqlite')
+    const path = dataFile('STAFF_DATABASE_PATH', 'staff.sqlite')
     mkdirSync(dirname(path), { recursive: true })
     db = new DatabaseSync(path)
     db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;')

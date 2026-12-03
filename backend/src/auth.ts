@@ -81,58 +81,67 @@ if (hostedDemo) {
   )
 }
 
+const cookie = {
+  httpOnly: true,
+  sameSite: 'strict' as const,
+  secure: process.env.NODE_ENV === 'production',
+  maxAge: 8 * 60 * 60 * 1000,
+}
+/** The one session reader: the API uses it, and so does the live-event socket (realtime.ts). */
+export let sessionMiddleware: ReturnType<typeof session> | undefined
 if (databaseConfigured) {
   authPool = (await import('./db.js')).pool
   const Store = connectPgSimple(session)
-  authRouter.use(
-    session({
-      name: 'restaurant.sid',
-      secret: process.env.SESSION_SECRET!,
-      resave: false,
-      saveUninitialized: false,
-      store: new Store({ pool: authPool, createTableIfMissing: true }),
-      cookie: {
-        httpOnly: true,
-        sameSite: 'strict',
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 8 * 60 * 60 * 1000,
-      },
-    })
-  )
+  sessionMiddleware = session({
+    name: 'restaurant.sid',
+    secret: process.env.SESSION_SECRET!,
+    resave: false,
+    saveUninitialized: false,
+    store: new Store({ pool: authPool, createTableIfMissing: true }),
+    cookie,
+  })
+} else if (localDemo) {
+  sessionMiddleware = session({
+    name: 'restaurant.sid',
+    secret:
+      process.env.SESSION_SECRET ||
+      (() => {
+        throw new Error('SESSION_SECRET required')
+      })(),
+    resave: false,
+    saveUninitialized: false,
+    cookie: { ...cookie, secure: false },
+  })
+} else if (localAccounts) {
+  sessionMiddleware = session({
+    name: 'restaurant.sid',
+    secret: process.env.SESSION_SECRET!,
+    resave: false,
+    saveUninitialized: false,
+    store: new SqliteSessionStore(staffDatabase()),
+    cookie,
+  })
+}
+if (sessionMiddleware) authRouter.use(sessionMiddleware)
+if (!configured) {
+  console.error('STAFF LOGIN IS OFF: set SESSION_SECRET to a random secret of at least 32 characters, then restart.')
 }
 
-if (localDemo && !databaseConfigured) {
-  authRouter.use(
-    session({
-      name: 'restaurant.sid',
-      secret:
-        process.env.SESSION_SECRET ||
-        (() => {
-          throw new Error('SESSION_SECRET required')
-        })(),
-      resave: false,
-      saveUninitialized: false,
-      cookie: { httpOnly: true, sameSite: 'strict', secure: false, maxAge: 8 * 60 * 60 * 1000 },
-    })
-  )
-}
-
-if (localAccounts) {
-  authRouter.use(
-    session({
-      name: 'restaurant.sid',
-      secret: process.env.SESSION_SECRET!,
-      resave: false,
-      saveUninitialized: false,
-      store: new SqliteSessionStore(staffDatabase()),
-      cookie: {
-        httpOnly: true,
-        sameSite: 'strict',
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 8 * 60 * 60 * 1000,
-      },
-    })
-  )
+/**
+ * Who a saved session belongs to right now, or why it is no longer good. Demo accounts have no saved login:
+ * they exist only in demo mode, never on a real install.
+ */
+export function currentUser(user: User): { user: User } | { refused: string } {
+  const state = sessionState(staffDatabase(), user.id)
+  if (!state) {
+    // PostgreSQL staff (older installs) have no row in the staff file either.
+    if (!demoMode && !authPool) return { refused: 'Please sign in.' }
+    return { user: { ...user, branch: usableBranch(staffDatabase(), user.branch) } }
+  }
+  if (!state.active) return { refused: 'This login has been blocked. Ask the owner.' }
+  // Staff work where their login is placed. Only the owner chooses a branch, with the switch in the top bar.
+  const branch = usableBranch(staffDatabase(), state.role === 'owner' ? user.branch || state.branch : state.branch)
+  return { user: { ...user, role: state.role, name: state.name, branch } }
 }
 
 authRouter.use((_req, res, next) => {
@@ -147,29 +156,21 @@ authRouter.use((req, res, next) => {
     next()
     return
   }
-  let state: ReturnType<typeof sessionState>
+  let now: ReturnType<typeof currentUser>
   try {
-    state = sessionState(staffDatabase(), user.id)
+    now = currentUser(user)
   } catch {
     res.status(503).json({ error: 'Staff logins are unavailable. Try again shortly.' })
     return
   }
-  if (!state) {
-    // Demo accounts have no saved login; they still work in a real, open branch.
-    user.branch = usableBranch(staffDatabase(), user.branch)
-    next()
-    return
-  }
-  if (!state.active) {
+  if ('refused' in now) {
+    const error = now.refused
     req.session.destroy(() => {
-      res.status(401).json({ error: 'This login has been blocked. Ask the owner.' })
+      res.status(401).json({ error })
     })
     return
   }
-  user.role = state.role
-  user.name = state.name
-  // Staff work where their login is placed. Only the owner chooses a branch, with the switch in the top bar.
-  user.branch = usableBranch(staffDatabase(), state.role === 'owner' ? user.branch || state.branch : state.branch)
+  Object.assign(user, now.user)
   next()
 })
 
@@ -207,7 +208,7 @@ authRouter.get('/demo-roles', (req, res) => {
   const open = demoMode && demoUnlocked(req)
   res.json({
     // The name on the sign-in page, before anyone has signed in to a branch. Set APP_NAME to the company's name.
-    appName: (process.env.APP_NAME || '').trim().slice(0, 60) || 'Restaurant Manager',
+    appName: (process.env.APP_NAME || '').trim().slice(0, 60) || 'Bonwei',
     enabled: demoMode,
     // The demo is on, but this browser has not typed the access code yet.
     locked: demoMode && !open,
@@ -270,6 +271,8 @@ authRouter.post(
   rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 20,
+    // Only wrong passwords count: a whole branch signs in from one internet address at shift change.
+    skipSuccessfulRequests: true,
     message: { error: 'Too many attempts. Try again in 15 minutes.' },
   }),
   async (req, res, next) => {
@@ -295,33 +298,21 @@ authRouter.post(
             [uname]
           )
         : {
+            // The built-in demo names sign in only on a local demo, with the demo password. Never on a real install.
             rows:
-              uname === (process.env.DEMO_USERNAME || 'admin').toLowerCase()
-                ? [
-                    {
-                      id: 'local-owner',
-                      name: 'Restaurant Admin',
-                      role: 'owner',
-                      password_hash: process.env.DEMO_PASSWORD_HASH,
-                    },
-                  ]
-                : demoAccount
-                ? [
-                    {
-                      id: demoAccount.id,
-                      name: demoAccount.name,
-                      role: demoAccount.role,
-                      password_hash: process.env.DEMO_PASSWORD_HASH,
-                    },
-                  ]
+              localDemo && uname === (process.env.DEMO_USERNAME || 'admin').toLowerCase()
+                ? [{ id: 'local-owner', name: 'Restaurant Admin', role: 'owner', password_hash: process.env.DEMO_PASSWORD_HASH }]
+                : localDemo && demoAccount
+                ? [{ id: demoAccount.id, name: demoAccount.name, role: demoAccount.role, password_hash: process.env.DEMO_PASSWORD_HASH }]
                 : [],
           }
       const row = result.rows[0]
-      // Compare a valid dummy hash as well, so unknown accounts follow the same expensive path.
-      const valid = await compare(
+      // Unknown accounts follow the same expensive path, but the result of that comparison is never used.
+      const matches = await compare(
         input.data.password,
-        row?.password_hash ?? '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW'
+        row?.password_hash || '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW'
       )
+      const valid = matches && Boolean(row?.password_hash)
       if (!row || !valid || !roles.includes(row.role)) {
         res.status(401).json({ error: 'Incorrect username or password.' })
         return
@@ -402,7 +393,11 @@ authRouter.get('/kitchen-logins', async (req, res) => {
     return
   }
   try {
-    const rows: { id: string; name: string; username: string }[] = listLogins(staffDatabase()).filter(login => login.role === 'kitchen' && login.active)
+    // A manager sees the kitchen screens of their own branch.
+    const branch = req.session.user.branch || MAIN_BRANCH
+    const rows: { id: string; name: string; username: string }[] = listLogins(staffDatabase()).filter(
+      login => login.role === 'kitchen' && login.active && (login.branch || MAIN_BRANCH) === branch
+    )
     if (authPool) {
       rows.push(...(await authPool.query("SELECT id, name, username FROM staff_users WHERE role = 'kitchen' AND active = true ORDER BY name")).rows)
     } else if (demoMode) {

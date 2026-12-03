@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { replacedOnUpdate } from './data-home.js'
 
-const dir = process.env.FRONTEND_DIST ? resolve(process.env.FRONTEND_DIST) : ''
+// A host that builds the whole repository itself (Hostinger web apps) has the built screens two folders up from
+// this file (backend/dist -> frontend/dist), so no setting is needed there.
+const here = dirname(fileURLToPath(import.meta.url))
+const dir = process.env.FRONTEND_DIST ? resolve(process.env.FRONTEND_DIST) : replacedOnUpdate() ? resolve(here, '..', '..', 'frontend', 'dist') : ''
 
 /**
  * Folder holding the built frontend (frontend/dist) when this server serves the app itself, as on a host

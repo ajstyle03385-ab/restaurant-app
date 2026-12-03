@@ -1,7 +1,7 @@
 import { usePayments } from './usePayments'
+import { refundList } from './service'
 import { restaurantTimeZone, money, localDate, type AdminData, type Order } from './model'
 import {
-  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   BellRing,
@@ -15,11 +15,9 @@ import {
   LayoutGrid,
   Package,
   ReceiptText,
-  RefreshCw,
   ShoppingBag,
   Sparkles,
   TrendingUp,
-  Users,
   UtensilsCrossed,
   Wallet,
 } from 'lucide-react'
@@ -36,6 +34,7 @@ export default function Overview({
   orders,
   go,
   onSaveData,
+  lowStock = 0,
   onSelectBillOrder,
   onAdvanceOrder,
 }: {
@@ -43,6 +42,8 @@ export default function Overview({
   orders: Order[]
   go: (id: string) => void
   onSaveData?: (next: AdminData) => boolean
+  /** Items at or under their minimum, counted by the Store. */
+  lowStock?: number
   onSelectBillOrder?: (order: Order) => void
   onAdvanceOrder?: (order: Order) => void
 }) {
@@ -59,65 +60,44 @@ export default function Overview({
     orders.filter(o => o.mode === 'Dine-in' && !paidIds.has(o.id)).map(o => o.table)
   )
 
-  const stock = (data.records.inventory || []).filter(
-    row => !row.archived && Number(row.values.quantity) <= Number(row.values.minimum)
-  )
+  // Stock is kept in the Store: its low-stock count comes from there (Admin passes it in).
   const reservations = (data.records.reservations || []).filter(
     row => !row.archived && row.values.date === today && row.values.status === 'Booked'
   )
   const unpaidPurchases = (data.records.purchases || []).filter(
     row => !row.archived && row.values.status === 'Unpaid'
   )
-  const activeStaff = (data.records.staff || []).filter(
-    row => !row.archived && row.values.status !== 'Off duty'
-  )
   const expensesToday = (data.records.expenses || [])
     .filter(row => !row.archived && row.values.date === today)
     .reduce((sum, row) => sum + Number(row.values.amount), 0)
 
+  // Every figure on these cards is today's, in the restaurant's own time zone. Before the first order of the
+  // day they read zero; they never fall back to an older total.
   const grossToday = todaysOrders.reduce((sum, order) => sum + order.total, 0)
-  const allTimeGross = orders.reduce((sum, order) => sum + order.total, 0)
-  const displayGross = grossToday > 0 ? grossToday : allTimeGross
-  const displayOrdersCount = todaysOrders.length > 0 ? todaysOrders.length : orders.length
-  const avgTicket = displayOrdersCount ? displayGross / displayOrdersCount : 0
+  const avgTicket = todaysOrders.length ? grossToday / todaysOrders.length : 0
 
-  const collectedToday =
-    payments.filter(p => localDate(p.created) === today).reduce((sum, p) => sum + p.amountCents, 0) / 100
-  const allCollected = payments.reduce((sum, p) => sum + p.amountCents, 0) / 100
-  const displayCollected = collectedToday > 0 ? collectedToday : allCollected
+  // Money really taken today: payments minus what was given back today, the same sum as Payments & Cash.
+  const paymentsToday = payments.filter(p => localDate(p.created) === today)
+  const refundsToday = refundList().filter(refund => localDate(refund.created) === today)
+  const taken = (method?: string) =>
+    (paymentsToday.filter(p => !method || p.method === method).reduce((sum, p) => sum + p.amountCents, 0) -
+      refundsToday.filter(refund => !method || refund.method === method).reduce((sum, refund) => sum + refund.amountCents, 0)) /
+    100
+  const refundedToday = refundsToday.reduce((sum, refund) => sum + refund.amountCents, 0) / 100
+  const collectedToday = taken()
   const unpaidTotal = unpaidOrders.reduce((sum, o) => sum + o.total, 0)
 
-  const netOperating = displayGross - expensesToday
-  const marginPct = displayGross > 0 ? Math.round((netOperating / displayGross) * 100) : 0
+  const netOperating = collectedToday - expensesToday
+  const marginPct = collectedToday > 0 ? Math.round((netOperating / collectedToday) * 100) : 0
 
-  const dineInCount = orders.filter(o => o.mode === 'Dine-in').length
-  const takeawayCount = orders.filter(o => o.mode !== 'Dine-in').length
-  const dineInPct = orders.length ? Math.round((dineInCount / orders.length) * 100) : 100
+  const dineInCount = todaysOrders.filter(o => o.mode === 'Dine-in').length
+  const takeawayCount = todaysOrders.length - dineInCount
+  const dineInPct = todaysOrders.length ? Math.round((dineInCount / todaysOrders.length) * 100) : 100
 
   const recentOrders = [...orders]
     .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
     .slice(0, 6)
 
-
-  // Payment method breakdown
-  const cashCollected =
-    payments.filter(p => p.method === 'Cash').reduce((s, p) => s + p.amountCents, 0) / 100
-  const cardCollected =
-    payments.filter(p => p.method === 'Card').reduce((s, p) => s + p.amountCents, 0) / 100
-  const qrCollected =
-    payments.filter(p => p.method === 'Online').reduce((s, p) => s + p.amountCents, 0) / 100
-
-  function quickRestockLowItems() {
-    if (!onSaveData) return
-    const updatedInventory = (data.records.inventory || []).map(item => {
-      if (!item.archived && Number(item.values.quantity) <= Number(item.values.minimum)) {
-        const restockedQty = String(Math.max(25, Number(item.values.minimum) * 3))
-        return { ...item, values: { ...item.values, quantity: restockedQty } }
-      }
-      return item
-    })
-    onSaveData({ ...data, records: { ...data.records, inventory: updatedInventory } })
-  }
 
   function markReservationArrived(id: string) {
     if (!onSaveData) return
@@ -142,7 +122,7 @@ export default function Overview({
         <div className="exec-hero-left">
           <div className="exec-live-pill">
             <span className="exec-pulse-dot" />
-            Live · {data.settings.tagline || 'Main branch'}
+            Live{data.settings.tagline ? ' · ' + data.settings.tagline : ''}
           </div>
           <h1>
             {data.settings.name} <span>Executive Control</span>
@@ -158,10 +138,6 @@ export default function Overview({
             <span>
               <ChefHat size={13} />
               <b>{activeOrders.length}</b> Active Kitchen Tickets
-            </span>
-            <span>
-              <Users size={13} />
-              <b>{activeStaff.length}</b> Staff On Shift
             </span>
             <span>
               <CalendarCheck size={13} />
@@ -230,15 +206,15 @@ export default function Overview({
       <div className="exec-kpi-grid">
         <article className="exec-kpi-card">
           <div className="exec-kpi-top">
-            <span>Gross order revenue</span>
+            <span>Orders today (menu value)</span>
             <div className="exec-kpi-icon wine">
               <TrendingUp size={17} />
             </div>
           </div>
-          <strong>{money(displayGross)}</strong>
+          <strong>{money(grossToday)}</strong>
           <div className="exec-kpi-meta">
             <span>
-              <b>{displayOrdersCount}</b> orders · Avg ticket <b>{money(avgTicket)}</b>
+              <b>{todaysOrders.length}</b> orders · Avg ticket <b>{money(avgTicket)}</b>
             </span>
           </div>
           <div className="exec-mini-progress">
@@ -251,27 +227,28 @@ export default function Overview({
 
         <article className="exec-kpi-card">
           <div className="exec-kpi-top">
-            <span>Cashier settlements</span>
+            <span>Collected today</span>
             <div className="exec-kpi-icon green">
               <Banknote size={17} />
             </div>
           </div>
-          <strong className="text-emerald">{money(displayCollected)}</strong>
+          <strong className="text-emerald">{money(collectedToday)}</strong>
           <div className="exec-kpi-meta">
             <span>
-              <b>{payments.length}</b> settled · <b className="text-amber">{money(unpaidTotal)}</b> open bills
+              <b>{paymentsToday.length}</b> bills paid · <b className="text-amber">{money(unpaidTotal)}</b> open bills
             </span>
           </div>
           <div className="exec-method-pills">
-            <span>Cash: {money(cashCollected)}</span>
-            <span>Card: {money(cardCollected)}</span>
-            <span>QR: {money(qrCollected)}</span>
+            <span>Cash: {money(taken('Cash'))}</span>
+            <span>Card: {money(taken('Card'))}</span>
+            <span>Online: {money(taken('Online'))}</span>
+            {refundedToday > 0 && <span>Refunds taken off: {money(refundedToday)}</span>}
           </div>
         </article>
 
         <article className="exec-kpi-card">
           <div className="exec-kpi-top">
-            <span>Net operating balance</span>
+            <span>Collected minus expenses, today</span>
             <div className="exec-kpi-icon blue">
               <Wallet size={17} />
             </div>
@@ -303,12 +280,12 @@ export default function Overview({
           </strong>
           <div className="exec-kpi-meta">
             <span>
-              <b>{stock.length}</b> low stock · <b>{reservations.length}</b> bookings today
+              <b>{lowStock}</b> low stock · <b>{reservations.length}</b> bookings today
             </span>
           </div>
           <div className="exec-method-pills">
             <span className="is-link" onClick={() => go('inventory')}>
-              Stock Alerts ({stock.length})
+              Stock Alerts ({lowStock})
             </span>
             <span className="is-link" onClick={() => go('reservations')}>
               Bookings ({reservations.length})
@@ -605,37 +582,15 @@ export default function Overview({
           {/* 1. LOW INVENTORY BLOCK */}
           <div className="action-center-block">
             <div className="action-block-head" onClick={() => go('inventory')}>
-              <div className={`action-icon-box ${stock.length ? 'warn' : 'good'}`}>
+              <div className={`action-icon-box ${lowStock ? 'warn' : 'good'}`}>
                 <Package size={16} />
               </div>
               <div>
-                <strong>
-                  {stock.length ? `${stock.length} Low-Stock Alerts` : 'Inventory Healthy'}
-                </strong>
-                <small>
-                  {stock.length ? 'Ingredients below par level' : 'All stock above minimum'}
-                </small>
+                <strong>{lowStock ? `${lowStock} Low-Stock Alerts` : 'Inventory Healthy'}</strong>
+                <small>{lowStock ? 'Items below their minimum. Open the Store to restock.' : 'All stock above minimum'}</small>
               </div>
               <ArrowUpRight size={15} />
             </div>
-            {stock.length > 0 && (
-              <>
-                <div className="action-mini-list">
-                  {stock.map(row => (
-                    <span key={row.id} className="low-stock-tag">
-                      <AlertTriangle size={11} />
-                      {row.values.name.replace(/^Demo · /, '')}: <b>{row.values.quantity}</b>/{row.values.minimum}{' '}
-                      {row.values.unit}
-                    </span>
-                  ))}
-                </div>
-                {onSaveData && (
-                  <button type="button" className="action-quick-btn" onClick={quickRestockLowItems}>
-                    <RefreshCw size={13} /> 1-Click Restock All Low Stock
-                  </button>
-                )}
-              </>
-            )}
           </div>
 
           {/* 2. TODAY'S RESERVATIONS BLOCK */}
@@ -704,30 +659,6 @@ export default function Overview({
             {!unpaidPurchases.length && (
               <p className="action-empty-note">Zero pending vendor bills.</p>
             )}
-          </div>
-
-          {/* 4. ACTIVE TEAM ROSTER */}
-          <div className="action-center-block">
-            <div className="action-block-head" onClick={() => go('staff')}>
-              <div className="action-icon-box good">
-                <Users size={16} />
-              </div>
-              <div>
-                <strong>{activeStaff.length} Staff Members On Duty</strong>
-                <small>Active floor, kitchen & counter roster</small>
-              </div>
-              <ArrowUpRight size={15} />
-            </div>
-            <div className="exec-staff-chips">
-              {activeStaff.slice(0, 6).map(member => (
-                <div key={member.id} className="exec-staff-chip">
-                  <strong>{member.values.name.replace(/^Demo · /, '')}</strong>
-                  <span>
-                    {member.values.role} · {member.values.shift}
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
         </aside>
       </div>

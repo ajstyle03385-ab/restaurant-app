@@ -76,7 +76,36 @@ export function migrateOrderStore(db: DatabaseSync) {
   `)
   const refundColumns = (db.prepare('PRAGMA table_info(refunds)').all() as { name: string }[]).map(column => column.name)
   if (!refundColumns.includes('brand')) db.exec("ALTER TABLE refunds ADD COLUMN brand TEXT NOT NULL DEFAULT ''")
+  // Each row remembers the state version it was last written at, so a screen can ask for "what changed since
+  // version N" and receive a handful of rows instead of the whole day.
+  for (const table of CHANGE_TABLES) {
+    const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(column => column.name)
+    if (!columns.includes('v')) db.exec(`ALTER TABLE ${table} ADD COLUMN v INTEGER NOT NULL DEFAULT 0`)
+    db.exec(`CREATE INDEX IF NOT EXISTS ${table}_v ON ${table} (v)`)
+  }
   importLegacyState(db)
+}
+
+const CHANGE_TABLES = ['orders', 'payments', 'cancelled', 'refunds'] as const
+const stamp = (db: DatabaseSync, table: (typeof CHANGE_TABLES)[number], id: string, version: number) =>
+  db.prepare(`UPDATE ${table} SET v = ? WHERE id = ?`).run(version, id)
+
+/**
+ * Everything written after state version `after`: the few orders, payments, refunds and cancellations a screen
+ * that already holds version `after` is missing. A cancelled order is no longer among the orders; its
+ * cancellation record tells the screen to drop it.
+ */
+export function loadChanges(db: DatabaseSync, after: number): State {
+  const rows = (table: string, order: string) => db.prepare(`SELECT data FROM ${table} WHERE v > ? ORDER BY ${order}`).all(after)
+  const state: State = {
+    orders: parseRows<Order>(rows('orders', 'created, rowid')),
+    payments: parseRows<Payment>(rows('payments', 'created, rowid')),
+    refunds: parseRows<Refund>(rows('refunds', 'created, rowid')),
+    cancelled: parseRows<CancelledOrder>(rows('cancelled', 'at DESC')),
+  }
+  const availability = getKv(db, 'availability') || ''
+  if (availability) state.availability = JSON.parse(availability)
+  return state
 }
 
 const getKv = (db: DatabaseSync, key: string) => (db.prepare('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined)?.value
@@ -154,7 +183,54 @@ export const stateVersion = (db: DatabaseSync) => Number(getKv(db, 'version') ||
 export type Loaded = {
   state: State
   /** What each row looked like when it was read, to write back only what changed. */
-  seen: { orders: Map<string, string>; payments: Map<string, string>; cancelled: Set<string>; refunds: Set<string>; workspace: string; availability: string }
+  seen: {
+    orders: Map<string, string>
+    payments: Map<string, string>
+    cancelled: Set<string>
+    refunds: Set<string>
+    /** null: the workspace was only looked at (or not read at all), so it is never written back. */
+    workspace: string | null
+    availability: string
+  }
+}
+
+export type LoadOptions = {
+  since?: string
+  ids?: string[]
+  /** Read the orders named in `ids` and no others: an action on one order needs nothing else. */
+  only?: boolean
+  /**
+   * 'own' (default): a fresh copy the caller may change, written back if it did.
+   * 'shared': the menu and settings to look at only, kept in memory between requests. With dish photos the
+   *   workspace is several megabytes; reading it anew for every order made the whole restaurant wait.
+   * 'none': not read.
+   */
+  workspace?: 'own' | 'shared' | 'none'
+}
+
+/** Goes up by one each time the menu, tables, members or settings are saved. */
+export const workspaceVersion = (db: DatabaseSync) => Number(getKv(db, 'workspace_v') || 0)
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const inner of Object.values(value as object)) deepFreeze(inner)
+  }
+  return value
+}
+
+const sharedWorkspaces = new WeakMap<DatabaseSync, { stamp: string; value: unknown }>()
+
+/** The saved workspace, read and parsed once per change. Frozen: a caller that tries to change it gets an error. */
+function sharedWorkspace(db: DatabaseSync): unknown {
+  const row = db.prepare("SELECT length(CAST(value AS BLOB)) AS bytes FROM kv WHERE key = 'workspace'").get() as { bytes: number } | undefined
+  if (!row?.bytes) return undefined
+  const stamp = workspaceVersion(db) + ':' + row.bytes
+  const kept = sharedWorkspaces.get(db)
+  if (kept?.stamp === stamp) return kept.value
+  const value = deepFreeze(JSON.parse(getKv(db, 'workspace') || 'null'))
+  sharedWorkspaces.set(db, { stamp, value })
+  return value ?? undefined
 }
 
 const parseRows = <T>(rows: unknown[]): T[] => (rows as { data: string }[]).map(row => JSON.parse(row.data) as T)
@@ -163,11 +239,13 @@ const parseRows = <T>(rows: unknown[]): T[] => (rows as { data: string }[]).map(
  * Reads the orders a request works with: every open order, everything since `since` (default: the last
  * LIVE_DAYS days), and any order named in `ids` however old it is.
  */
-export function loadState(db: DatabaseSync, options: { since?: string; ids?: string[] } = {}): Loaded {
-  const since = options.since ?? new Date(Date.now() - LIVE_DAYS * 86_400_000).toISOString()
+export function loadState(db: DatabaseSync, options: LoadOptions = {}): Loaded {
+  const since = options.only ? '9999' : options.since ?? new Date(Date.now() - LIVE_DAYS * 86_400_000).toISOString()
   const ids = JSON.stringify((options.ids || []).filter(Boolean))
   const orders = parseRows<Order>(
-    db.prepare('SELECT data FROM orders WHERE open = 1 OR created >= ? OR id IN (SELECT value FROM json_each(?)) ORDER BY created, rowid').all(since, ids)
+    options.only
+      ? db.prepare('SELECT data FROM orders WHERE id IN (SELECT value FROM json_each(?)) ORDER BY created, rowid').all(ids)
+      : db.prepare('SELECT data FROM orders WHERE open = 1 OR created >= ? OR id IN (SELECT value FROM json_each(?)) ORDER BY created, rowid').all(since, ids)
   )
   const orderIds = JSON.stringify(orders.map(order => order.id))
   const payments = parseRows<Payment>(
@@ -180,10 +258,15 @@ export function loadState(db: DatabaseSync, options: { since?: string; ids?: str
   const cancelled = parseRows<CancelledOrder>(
     db.prepare('SELECT data FROM cancelled WHERE at >= ? OR id IN (SELECT value FROM json_each(?)) ORDER BY at DESC').all(since, ids)
   )
-  const workspace = getKv(db, 'workspace') || ''
+  const mode = options.workspace || 'own'
+  const workspace = mode === 'own' ? getKv(db, 'workspace') || '' : null
   const availability = getKv(db, 'availability') || ''
   const state: State = { orders, payments, cancelled, refunds }
   if (workspace) state.workspace = JSON.parse(workspace)
+  else if (mode === 'shared') {
+    const shared = sharedWorkspace(db)
+    if (shared) state.workspace = shared as State['workspace']
+  }
   if (availability) state.availability = JSON.parse(availability)
   return {
     state,
@@ -201,12 +284,15 @@ export function loadState(db: DatabaseSync, options: { since?: string; ids?: str
 /** Writes back the rows that differ from what `loadState` read. Call inside the caller's transaction. */
 export function saveState(db: DatabaseSync, { state, seen }: Loaded) {
   let changed = false
+  /** The version this save becomes: every row it writes is stamped with it. */
+  const next = stateVersion(db) + 1
   const kept = new Set<string>()
   for (const order of state.orders) {
     kept.add(order.id)
     const json = JSON.stringify(order)
     if (seen.orders.get(order.id) !== json) {
       putOrder(db, order, json)
+      stamp(db, 'orders', order.id, next)
       changed = true
     }
   }
@@ -221,25 +307,31 @@ export function saveState(db: DatabaseSync, { state, seen }: Loaded) {
     const json = JSON.stringify(payment)
     if (seen.payments.get(payment.id) !== json) {
       putPayment(db, payment, json)
+      stamp(db, 'payments', payment.id, next)
       changed = true
     }
   }
   for (const record of state.cancelled || []) {
     if (!seen.cancelled.has(record.order.id)) {
       putCancelled(db, record)
+      stamp(db, 'cancelled', record.order.id, next)
       changed = true
     }
   }
   for (const refund of state.refunds || []) {
     if (!seen.refunds.has(refund.id)) {
       putRefund(db, refund)
+      stamp(db, 'refunds', refund.id, next)
       changed = true
     }
   }
-  const workspace = state.workspace ? JSON.stringify(state.workspace) : ''
-  if (workspace !== seen.workspace) {
-    putKv(db, 'workspace', workspace)
-    changed = true
+  if (seen.workspace !== null) {
+    const workspace = state.workspace ? JSON.stringify(state.workspace) : ''
+    if (workspace !== seen.workspace) {
+      putKv(db, 'workspace', workspace)
+      putKv(db, 'workspace_v', String(workspaceVersion(db) + 1))
+      changed = true
+    }
   }
   const availability = state.availability ? JSON.stringify(state.availability) : ''
   if (availability !== seen.availability) {
@@ -252,7 +344,7 @@ export function saveState(db: DatabaseSync, { state, seen }: Loaded) {
 export const bumpVersion = (db: DatabaseSync) => putKv(db, 'version', String(stateVersion(db) + 1))
 
 /** Loads, lets `work` change the state, and saves, all in one transaction. A thrown error changes nothing. */
-export function withState<T>(db: DatabaseSync, options: { since?: string; ids?: string[] }, work: (state: State) => T): T {
+export function withState<T>(db: DatabaseSync, options: LoadOptions, work: (state: State) => T): T {
   db.exec('BEGIN IMMEDIATE')
   try {
     const loaded = loadState(db, options)

@@ -47,7 +47,16 @@ This branch is the real product for a company with several restaurants. It diffe
 - **Who sent each order** (Admin → Executive Overview, owner and managers): time, table, order, the user and
   their role, and the device it was sent from. Each tablet or PC has a name kept in its browser (bell menu →
   "This device"; a new device names itself "Device-XXXX"). The server stores `device` and `waiterRole` on the order.
-- **Sign-in page name**: `APP_NAME` on the server (default "Restaurant Manager").
+- **Safe for a real install** (December 2026): the built-in demo names (`admin`, `waiter`…) sign in only on a local
+  demo, never on a real install; live updates go only to signed-in screens of the same branch; the server takes
+  every dish's name and price from the saved menu, refuses a payment whose total changed since the cashier's
+  screen showed it, and lets a cashier give at most 50% discount alone (more needs the owner or a manager).
+- **Saving the menu, settings, guests and bookings** (backend/src/workspace.ts, `workspaceChanges` in
+  frontend/src/admin/service.ts): a device sends only the records and settings it changed and the server merges
+  them, so two tablets never wipe each other's work. A save that fails is shown as an error and the screen goes
+  back to what the server holds. Orders and payments are kept in memory, not in the browser's small storage.
+- **Attendance machines**: at most 10 unapproved machines wait at a time and they are forgotten after a day.
+- **Sign-in page name**: `APP_NAME` on the server (default "Bonwei").
 - **Install on a VPS with HTTPS**: `deploy/` (Docker Compose + Caddy), steps in DEPLOY.md section 6.
 - Attendance machines: a new machine shows as "new" in every open branch; the branch that approves it owns it.
 

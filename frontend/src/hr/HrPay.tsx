@@ -227,8 +227,8 @@ export function PayrollTab({ data, onDone }: { data: HrData; onDone: (message: s
           disabled={!lines.length}
           onClick={() =>
             downloadCsv(`payroll-${month}.csv`, [
-              ['Employee', 'ID', 'Paid by', 'Salary', 'Present', 'Late', 'Half days', 'Absent', 'Unpaid leave', 'Paid leave', 'Overtime hours', 'Base', 'Absent cut', 'Late cut', 'Overtime', 'Bonus', 'Deduction', 'Advance', 'Net pay'],
-              ...lines.map(l => [l.name, l.code, l.salaryType, l.salaryCents / 100, l.present, l.late, l.halfDays, l.absent, l.unpaidLeave, l.paidLeave, l.overtimeHours, l.baseCents / 100, l.absentCutCents / 100, l.lateCutCents / 100, l.overtimeCents / 100, l.bonusCents / 100, l.deductionCents / 100, l.advanceCents / 100, l.netCents / 100]),
+              ['Employee', 'ID', 'Paid by', 'Salary', 'Present', 'Late', 'Half days', 'Absent', 'Unpaid leave', 'Paid leave', 'Overtime hours', 'Base', 'Absent cut', 'Late cut', 'Overtime', 'Bonus', 'Deduction', 'Advance', 'Net pay', 'Not recovered', 'Left on'],
+              ...lines.map(l => [l.name, l.code, l.salaryType, l.salaryCents / 100, l.present, l.late, l.halfDays, l.absent, l.unpaidLeave, l.paidLeave, l.overtimeHours, l.baseCents / 100, l.absentCutCents / 100, l.lateCutCents / 100, l.overtimeCents / 100, l.bonusCents / 100, l.deductionCents / 100, l.advanceCents / 100, l.netCents / 100, (l.carryCents || 0) / 100, l.leftDate || '']),
             ])
           }
         >
@@ -280,6 +280,7 @@ export function PayrollTab({ data, onDone }: { data: HrData; onDone: (message: s
                   <tr key={l.employeeId}>
                     <td>
                       <strong>{l.name}</strong>
+                      {l.leftDate && <small> · left {l.leftDate}</small>}
                     </td>
                     <td className="num">
                       {rs(l.salaryCents)}
@@ -297,6 +298,7 @@ export function PayrollTab({ data, onDone }: { data: HrData; onDone: (message: s
                     <td className="num minus">{l.advanceCents + l.deductionCents ? '−' + rs(l.advanceCents + l.deductionCents) : '—'}</td>
                     <td className="num">
                       <strong>{rs(l.netCents)}</strong>
+                      {l.carryCents ? <small className="hr-carry">{l.leftDate ? `still owes ${rs(l.carryCents)}` : `${rs(l.carryCents)} moves to next month`}</small> : null}
                     </td>
                     <td className="actions">
                       <button className="icon-btn" title="Payslip" aria-label={'Payslip for ' + l.name} onClick={() => setSlip(l)}>
@@ -369,6 +371,10 @@ function Payslip({ line, month, status, onClose }: { line: PayLine; month: strin
           </tr>
         </tfoot>
       </table>
+      {line.leftDate && <p>Last working day: {line.leftDate}</p>}
+      {line.carryCents ? (
+        <p>{line.leftDate ? `Advance still to be returned: ${rs(line.carryCents)}` : `Advance not recovered this month: ${rs(line.carryCents)}. It is taken from next month’s salary.`}</p>
+      ) : null}
       <p className="hr-sign">Employee signature ____________________</p>
     </section>
   )

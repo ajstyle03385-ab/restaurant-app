@@ -17,7 +17,7 @@ import {
   Megaphone,
 } from 'lucide-react'
 import { loadDemoWorkspace } from './admin/demo-data'
-import { initialData, money, localDate, dataKey, dataSchema, type AdminData, type Entry, type Order } from './admin/model'
+import { initialData, money, localDate, dataSchema, putWorkspaceRaw, type AdminData, type Entry, type Order } from './admin/model'
 import { loadPayments, type Payment } from './admin/payments'
 import TableBookingBadge from './admin/TableBookingBadge'
 import TableTimer from './admin/TableTimer'
@@ -54,6 +54,7 @@ export default function Manager() {
           setError('')
         } catch {
           setOrders(workspace.orders)
+          setError('The restaurant server can not be reached. These figures may be old.')
         }
       } catch {
         setError('Unable to load local workspace. Saved records have not been changed.')
@@ -79,10 +80,15 @@ export default function Manager() {
   function saveManagerData(next: AdminData, msg: string) {
     try {
       const validated = dataSchema.parse(next)
-      localStorage.setItem(dataKey, JSON.stringify(validated))
+      putWorkspaceRaw(JSON.stringify(validated))
       setData(validated)
-      void syncWorkspaceToServer(validated)
-      setNotice(msg)
+      setNotice('')
+      syncWorkspaceToServer(validated)
+        .then(() => setNotice(msg))
+        .catch(error => {
+          setError(error instanceof Error ? error.message : 'Not saved. Check the connection and do it again.')
+          setData(loadDemoWorkspace().data)
+        })
     } catch {
       setError('Could not save update.')
     }
@@ -184,20 +190,30 @@ export default function Manager() {
             >
               <Calendar size={15} /> Table Bookings ({bookings.length})
             </button>
-            <button
-              type="button"
-              className={section === 'inventory' ? 'active' : ''}
-              onClick={() => setSection('inventory')}
-            >
-              <Package size={15} /> Inventory Stock ({low.length} Low)
-            </button>
-            <button
-              type="button"
-              className={section === 'staff' ? 'active' : ''}
-              onClick={() => setSection('staff')}
-            >
-              <Users size={15} /> Staff Shift Roster ({staff.length})
-            </button>
+            {/* Stock is kept in the Store and people in Employees. The two lists below are the earlier simple ones:
+                they only show for a restaurant that still has records in them. */}
+            {inventoryItems.length > 0 ? (
+              <button
+                type="button"
+                className={section === 'inventory' ? 'active' : ''}
+                onClick={() => setSection('inventory')}
+              >
+                <Package size={15} /> Inventory Stock ({low.length} Low)
+              </button>
+            ) : (
+              <Link to="/store">
+                <Package size={15} /> Store & Stock
+              </Link>
+            )}
+            {staff.length > 0 && (
+              <button
+                type="button"
+                className={section === 'staff' ? 'active' : ''}
+                onClick={() => setSection('staff')}
+              >
+                <Users size={15} /> Staff Shift Roster ({staff.length})
+              </button>
+            )}
             <button
               type="button"
               className={section === 'offers' ? 'active' : ''}
@@ -278,11 +294,13 @@ export default function Manager() {
             <strong>{bookings.length}</strong>
             <small>{billRequestedCount} tables requesting bill</small>
           </div>
-          <div onClick={() => setSection('inventory')}>
-            <span>Inventory Stock Alerts</span>
-            <strong>{low.length} Low</strong>
-            <small>{inventoryItems.length} total tracked items</small>
-          </div>
+          {inventoryItems.length > 0 && (
+            <div onClick={() => setSection('inventory')}>
+              <span>Inventory Stock Alerts</span>
+              <strong>{low.length} Low</strong>
+              <small>{inventoryItems.length} total tracked items</small>
+            </div>
+          )}
         </div>
 
         {/* SECTION: FLOOR */}
@@ -370,14 +388,13 @@ export default function Manager() {
                 <strong>{billRequestedCount}</strong>
                 <ArrowUpRight size={15} />
               </Link>
-              <div
-                className="manager-row is-clickable"
-                onClick={() => setSection('inventory')}
-              >
-                <span>Low-stock kitchen ingredients</span>
-                <strong>{low.length}</strong>
-                <ArrowUpRight size={15} />
-              </div>
+              {inventoryItems.length > 0 && (
+                <div className="manager-row is-clickable" onClick={() => setSection('inventory')}>
+                  <span>Low-stock kitchen ingredients</span>
+                  <strong>{low.length}</strong>
+                  <ArrowUpRight size={15} />
+                </div>
+              )}
               {low.map(row => (
                 <p key={row.id} className="mgr-low-item">
                   ⚠️ {row.values.name} —{' '}
@@ -539,7 +556,7 @@ export default function Manager() {
         )}
 
         {/* SECTION: STAFF */}
-        {(section === 'overview' || section === 'staff') && (
+        {(section === 'overview' || section === 'staff') && staff.length > 0 && (
           <section className="manager-staff">
             <h2>Team Directory & Shift Roster</h2>
             <p>Active shift roster supervised by Shift Manager.</p>

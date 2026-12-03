@@ -1,11 +1,16 @@
-import { refreshOrders, sendToKitchen, subscribeRealtime } from './admin/service'
-import { useRef, useEffect, useState } from 'react'
+import { billOut, useNow } from './admin/bill-out'
+import { appendItemsToOrder, refreshOrders, sendToKitchen, subscribeRealtime } from './admin/service'
+import { useMemo, useRef, useEffect, useState } from 'react'
+import Pager from './admin/Pager'
+import { usePage } from './admin/usePage'
+import { Link, useLocation } from 'react-router-dom'
 import { usePayments } from './admin/usePayments'
 import Billing from './Billing'
-import { money, initialData, type Order } from './admin/model'
+import { money, type Order } from './admin/model'
 import { loadDemoWorkspace } from './admin/demo-data'
 import { bookingsForTable, bookingSuffix } from './admin/bookings'
 import {
+  ArrowLeft,
   ArrowRight,
   ReceiptText,
   Beef,
@@ -68,10 +73,13 @@ export default function App({
   canBill?: boolean
   management?: boolean
 }) {
+  // Only when the POS was opened from the Cashier screen (its links say so) is there a way back to it.
+  const fromCashier = (useLocation().state as { from?: string } | null)?.from === 'cashier'
   const { payments } = usePayments()
   const [bill, setBill] = useState<Order | null>(null)
   const board = availabilityMap(useAvailability())
-  const [adminData, setAdminData] = useState(initialData)
+  // What this screen last received (or an empty restaurant), never the sample menu.
+  const [adminData, setAdminData] = useState(() => loadDemoWorkspace().data)
   const menu = (adminData.records.menu || [])
     .filter(item => !item.archived && item.values.available === 'Available')
     .map(item => ({
@@ -96,8 +104,13 @@ export default function App({
   const [search, setSearch] = useState('')
   const [lines, setLines] = useState<Line[]>([])
   const [mode, setMode] = useState<Order['mode']>('Dine-in')
-  const [table, setTable] = useState('01')
+  const [tableChoice, setTable] = useState('')
+  // Tables are named by the restaurant ("01", "T1", "Terrace 2"…): the choice is only ever one that exists.
+  const table = tables.some(item => item.values.name === tableChoice) ? tableChoice : tables[0]?.values.name || ''
   const [guests, setGuests] = useState(2)
+  /** Rare: a second, separate bill on a table that already has one (two parties sharing a table). */
+  const [separateBill, setSeparateBill] = useState(false)
+  const now = useNow()
   const [priority, setPriority] = useState<'Normal' | 'Rush' | 'VIP'>('Normal')
   const [note, setNote] = useState('')
   const [orders, setOrders] = useState<Order[]>([])
@@ -114,8 +127,8 @@ export default function App({
         setAdminData(workspace.data)
         setOrders(await refreshOrders())
       } catch {
-        setMessage('Admin data could not be loaded. Please check the saved data before placing orders.')
-        setAdminData({ ...initialData(), records: {} })
+        // Keep the menu that is on screen: a dropped connection must not blank the POS or rename the restaurant.
+        setMessage('The restaurant server can not be reached. Orders can not be sent until it is back.')
       }
     }
     void refresh()
@@ -136,9 +149,24 @@ export default function App({
   const total = lines.reduce((sum, line) => sum + line.price * line.qty, 0)
   const count = lines.reduce((sum, line) => sum + line.qty, 0)
   const active = orders.filter(order => order.status !== 'Completed')
-  const occupiedTables = new Set(
-    orders.filter(o => o.mode === 'Dine-in' && !payments.some(p => p.orderId === o.id)).map(o => o.table)
+  // Every table with a bill that is not paid yet, and that bill. A table that already has one gets
+  // new dishes added to it, so the guests leave with one bill instead of two.
+  const paidIds = useMemo(() => new Set(payments.map(p => p.orderId)), [payments])
+  // The Orders view: unpaid bills first, then the newest, twenty-four at a time. A whole day of orders drawn at
+  // once froze the tablet.
+  const listed = useMemo(
+    () => [...orders].sort((a, b) => Number(paidIds.has(a.id)) - Number(paidIds.has(b.id)) || b.created.localeCompare(a.created)),
+    [orders, paidIds]
   )
+  const orderPage = usePage(listed, 24, view)
+  const runningByTable = new Map<string, Order>()
+  for (const o of orders) {
+    if (o.mode !== 'Dine-in' || paidIds.has(o.id)) continue
+    const known = runningByTable.get(o.table)
+    if (!known || Date.parse(o.created) > Date.parse(known.created)) runningByTable.set(o.table, o)
+  }
+  const running = mode === 'Dine-in' ? runningByTable.get(table) : undefined
+  const adding = Boolean(running) && !separateBill
   const categories = [ALL, ...new Set(tabMenu.map(item => item.category))]
   const shown = tabMenu.filter(
     item => (category === ALL || item.category === category) && item.name.toLowerCase().includes(search.toLowerCase())
@@ -220,13 +248,19 @@ export default function App({
     }
     setBusy(true)
     try {
-      setOrders(await sendToKitchen(order))
+      if (running && adding) setOrders(await appendItemsToOrder(running.id, order.lines, order.note))
+      else setOrders(await sendToKitchen(order))
       pendingId.current = null
+      setSeparateBill(false)
       setLines([])
       setNote('')
       setPriority('Normal')
       setCartOpen(false)
-      setMessage(`Order sent to the kitchen (${mode === 'Dine-in' ? 'Table ' + table : 'Takeaway'}).`)
+      setMessage(
+        running && adding
+          ? `Added to Table ${table}'s running bill (#${running.id.slice(0, 6).toUpperCase()}). The kitchen has the new dishes.`
+          : `Order sent to the kitchen (${mode === 'Dine-in' ? 'Table ' + table : 'Takeaway'}).`
+      )
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Order was not confirmed. Retry without creating a duplicate.')
     } finally {
@@ -241,6 +275,11 @@ export default function App({
     <div className={'pos' + (cartOpen ? ' pos-cart-open' : '')}>
       <main className="pos-main">
         <div className="pos-top">
+          {fromCashier && (
+            <Link className="pos-back" to="/cashier">
+              <ArrowLeft size={17} /> Back to Cashier
+            </Link>
+          )}
           <div className="pos-title">
             <h1>{view === 'pos' ? 'Menu' : 'Orders'}</h1>
             <p>{adminData.settings.name}</p>
@@ -372,7 +411,7 @@ export default function App({
                 </button>
               </div>
             ) : (
-              orders.map(order => (
+              orderPage.rows.map(order => (
                 <article className="pos-order-card" key={order.id}>
                   <div className="pos-order-top">
                     <h2>{placeOf(order)}</h2>
@@ -396,17 +435,18 @@ export default function App({
                   </ul>
                   {order.note && <p className="pos-order-note">{order.note}</p>}
                   <div className="pos-order-total">
-                    <span>{payments.some(p => p.orderId === order.id) ? 'Paid' : order.billRequested ? 'Bill requested' : 'Unpaid'}</span>
+                    <span>{paidIds.has(order.id) ? 'Paid' : order.billRequested ? 'Bill requested' : 'Unpaid'}</span>
                     <strong>{money(order.total)}</strong>
                   </div>
                   {canBill && (
                     <button type="button" className="pos-primary pos-bill" onClick={() => setBill(order)}>
-                      <ReceiptText size={16} /> {payments.some(p => p.orderId === order.id) ? 'View / print receipt' : 'Pay / print bill'}
+                      <ReceiptText size={16} /> {paidIds.has(order.id) ? 'View / print receipt' : 'Pay / print bill'}
                     </button>
                   )}
                 </article>
               ))
             )}
+            <Pager view={orderPage} noun="orders" />
           </section>
         )}
 
@@ -414,7 +454,7 @@ export default function App({
           <div className="pos-running" aria-label="Running orders">
             {active.map(order => (
               <button key={order.id} className="pos-running-item" onClick={() => setView('orders')}>
-                <span className="pos-running-badge">{order.mode === 'Dine-in' ? 'T' + Number(order.table || 0) : 'TA'}</span>
+                <span className="pos-running-badge">{order.mode === 'Dine-in' ? (/^\d+$/.test(order.table) ? 'T' + Number(order.table) : order.table) : 'TA'}</span>
                 <span className="pos-running-text">
                   <strong>{order.waiterName || placeOf(order)}</strong>
                   <small>
@@ -441,6 +481,7 @@ export default function App({
           </button>
         </div>
 
+        <div className="pos-order-scroll">
         <div className="pos-seg wide">
           {(['Dine-in', 'Takeaway'] as const).map(option => (
             <button key={option} className={mode === option ? 'on' : ''} onClick={() => setMode(option)}>
@@ -451,22 +492,70 @@ export default function App({
 
         {mode === 'Dine-in' && (
           <div className="pos-fields">
-            <label>
-              Table
-              <select value={table} onChange={e => setTable(e.target.value)}>
-                <option value="">Select a table</option>
-                {tables.map(item => (
-                  <option key={item.id} value={item.values.name}>
-                    Table {item.values.name} ({item.values.area} · {occupiedTables.has(item.values.name) ? 'Active' : 'Free'})
-                    {bookingSuffix(bookingsForTable(adminData.records.reservations, item.values.name))}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
+            <div className="pos-table-pick">
+              <span className="pos-table-pick-head">
+                Table
+                <small>
+                  <i className="dot busy" /> Busy <i className="dot booked" /> Booked <i className="dot" /> Free
+                </small>
+              </span>
+              <div className="pos-table-grid" role="listbox" aria-label="Table">
+                {tables.map(item => {
+                  const name = item.values.name
+                  const open = runningByTable.get(name)
+                  const booked = bookingSuffix(bookingsForTable(adminData.records.reservations, name))
+                  const out = open ? billOut(open, false, now) : null
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={table === name}
+                      className={(table === name ? 'on ' : '') + (out ? 'busy bill-out' + (out.late ? ' late' : '') : open ? 'busy' : booked ? 'booked' : '')}
+                      title={`Table ${name} · ${item.values.area}${open ? ' · running bill ' + money(open.total) : ''}${out ? ' · bill given ' + out.label + ', payment awaited' : ''}${booked}`}
+                      onClick={() => {
+                        setTable(name)
+                        setSeparateBill(false)
+                      }}
+                    >
+                      <b>{name}</b>
+                      <small>{out ? 'Bill given · ' + out.label : open ? money(open.total) : booked ? 'Booked' : 'Free'}</small>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <label className={adding ? 'pos-guests muted' : 'pos-guests'}>
               Guests
-              <input type="number" min={1} max={30} inputMode="numeric" value={guests} onChange={e => setGuests(Math.max(1, Number(e.target.value) || 1))} />
+              <input disabled={adding} type="number" min={1} max={30} inputMode="numeric" value={guests} onChange={e => setGuests(Math.max(1, Number(e.target.value) || 1))} />
             </label>
+          </div>
+        )}
+
+        {running && (
+          <div className={'pos-table-bill' + (adding ? '' : ' off')} role="status">
+            {adding ? (
+              <>
+                <strong>
+                  Table {table} already has a bill: #{running.id.slice(0, 6).toUpperCase()} · {money(running.total)}
+                </strong>
+                <p>
+                  {running.lines.map(line => line.qty + '× ' + line.name).join(', ')}
+                  {running.waiterName ? ' · ' + running.waiterName : ''}
+                </p>
+                <p>New dishes go on this same bill.</p>
+                <button type="button" onClick={() => setSeparateBill(true)}>
+                  Make a separate bill instead
+                </button>
+              </>
+            ) : (
+              <>
+                <strong>A second, separate bill for Table {table}</strong>
+                <button type="button" onClick={() => setSeparateBill(false)}>
+                  Add to the running bill instead
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -535,6 +624,9 @@ export default function App({
           <textarea aria-label="Kitchen note" placeholder="Note for the kitchen (optional)" maxLength={250} value={note} onChange={e => setNote(e.target.value)} />
         </div>
 
+        </div>
+
+        <div className="pos-order-foot">
         <div className="pos-totals">
           <div>
             <span>Sub total</span>
@@ -551,8 +643,9 @@ export default function App({
         </div>
 
         <button className="pos-primary pos-send" disabled={!lines.length || busy} onClick={sendOrder}>
-          {busy ? 'Sending…' : 'Send to kitchen'}
+          {busy ? 'Sending…' : adding ? `Add to Table ${table}` : 'Send to kitchen'}
         </button>
+        </div>
       </aside>
 
       {/* Phones: the order panel is hidden until this bar is tapped. */}
@@ -567,7 +660,8 @@ export default function App({
       <div className="pos-scrim" onClick={() => setCartOpen(false)} aria-hidden="true" />
       {bill && (
         <Billing
-          order={bill}
+          // The live order, so dishes added while the bill is open show in the total at once.
+          order={orders.find(order => order.id === bill.id) || bill}
           cashier={cashierName}
           canRefund={management}
           onClose={() => setBill(null)}

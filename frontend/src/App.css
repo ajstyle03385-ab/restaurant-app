@@ -26,6 +26,26 @@
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
+/* POS opened from the Cashier screen: the way back to it. */
+.pos-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pos-back:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
 .pos-title h1 {
   font-size: var(--fs-xl);
   font-weight: 700;
@@ -993,4 +1013,221 @@
     width: 38px;
     height: 38px;
   }
+}
+
+
+/* ---------- POS: pick a table by looking at the floor ---------- */
+.pos-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pos-table-pick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-2);
+}
+.pos-table-pick-head small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-3);
+}
+.pos-table-pick .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.pos-table-pick .dot.busy {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+.pos-table-pick .dot.booked {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.pos-table-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 6px;
+  max-height: 122px;
+  padding: 4px;
+  overflow-y: auto;
+}
+.pos-table-grid button {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 6px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+}
+.pos-table-grid button b {
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pos-table-grid button small {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pos-table-grid button.busy {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.pos-table-grid button.busy small {
+  color: var(--brand);
+  font-weight: 600;
+}
+.pos-table-grid button.booked {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.pos-table-grid button.booked small {
+  color: var(--warn);
+  font-weight: 600;
+}
+.pos-table-grid button.on {
+  outline: 3px solid var(--brand);
+  outline-offset: 1px;
+}
+.pos-fields label.pos-guests {
+  grid-template-columns: auto 92px;
+  align-items: center;
+  justify-content: space-between;
+}
+.pos-guests.muted {
+  opacity: 0.5;
+}
+.pos-table-bill {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+  font-size: var(--fs-sm);
+}
+.pos-table-bill.off {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+.pos-table-bill strong {
+  color: var(--text);
+}
+.pos-table-bill p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.pos-table-bill button {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* The order panel: its middle scrolls, so the total and the Send button are always on screen */
+.pos-order-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -8px;
+  padding: 2px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pos-order-scroll > * {
+  flex-shrink: 0;
+}
+.pos-order-scroll > .pos-lines {
+  flex: 0 0 auto;
+  min-height: 0;
+  overflow: visible;
+}
+/* Total and Send: stuck to the bottom of the screen, even when a banner above pushes the panel down */
+.pos-order-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -20px -20px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 -8px 18px rgba(24, 20, 30, 0.05);
+}
+.pos-order-scroll {
+  padding-bottom: 48px;
+}
+@media (max-width: 1180px) {
+  .pos-order-foot {
+    margin: 0 -16px -16px;
+    padding: 10px 16px 14px;
+  }
+}
+
+/* Short screens (a tablet on its side): only the total, so the dishes keep the room */
+@media (max-height: 860px) {
+  .pos-order-foot .pos-totals {
+    padding: 0;
+    background: none;
+  }
+  .pos-order-foot .pos-totals > div:not(.grand) {
+    display: none;
+  }
+  .pos-order-foot .pos-totals > .grand {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .pos-order-scroll {
+    padding-bottom: 28px;
+  }
+}
+
+.pos-orders > .pager {
+  grid-column: 1 / -1;
+}
+
+/* POS table tile: the bill is at the table, payment awaited. */
+.pos-table-grid button.bill-out {
+  border-color: var(--info);
+  background: var(--info-soft);
+}
+.pos-table-grid button.bill-out small {
+  color: var(--info);
+}
+.pos-table-grid button.bill-out.late {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.pos-table-grid button.bill-out.late small {
+  color: var(--danger);
 }

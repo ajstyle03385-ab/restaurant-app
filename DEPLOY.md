@@ -145,7 +145,9 @@ Data `deploy/data` mein hai aur update se nahi jata.
 - Software roz khud `deploy/data/backups/<tareekh>/` mein har branch ka poora backup rakhta hai (14 din).
 - Yeh sirf file kharab hone ya ghalti se bachata hai. **Server hi chala jaye** to is se bachne ke liye
   `deploy/data/backups` ko roz kisi aur jagah copy karein (Hostinger ka VPS snapshot on kar dein, ya `rclone`/`scp`).
-- Wapas lana: `docker compose down`, `data/backups/<tareekh>/` ki files `data/` mein copy, `docker compose up -d`.
+- Wapas lana: `docker compose down`, phir `data/` mein bachi hui `*.sqlite-wal` aur `*.sqlite-shm` files delete karein
+  (warna purani adhoori likhai naye database ko kharab kar sakti hai), `data/backups/<tareekh>/` ki files `data/` mein copy,
+  `docker compose up -d`.
 
 **Owner password bhool jaye**
 

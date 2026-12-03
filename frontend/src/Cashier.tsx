@@ -1,3 +1,4 @@
+import { BILL_LATE_MINUTES, billOut, useNow } from './admin/bill-out'
 import { refreshOrders, advanceSharedOrder, subscribeRealtime, syncWorkspaceToServer, setHistoryDays, refundedCents } from './admin/service'
 import { orderTickets, ticketWord } from './admin/stations'
 import './admin/StationSettings.css'
@@ -11,6 +12,7 @@ import {
   localDate,
   initialData,
   dataKey,
+  putWorkspaceRaw,
   dataSchema,
   isCustomerBirthdayToday,
   tierDiscountPercent,
@@ -19,8 +21,9 @@ import {
   type AdminData,
   type Entry,
   type Order,
+  newId,
 } from './admin/model'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Plus,
@@ -30,6 +33,8 @@ import {
   ShoppingBag,
   Bell,
   CheckCheck,
+  Wallet,
+  Banknote,
   UserCheck,
   Calendar,
   Award,
@@ -45,6 +50,10 @@ import {
   LockKeyhole,
 } from 'lucide-react'
 import { loadDemoWorkspace } from './admin/demo-data'
+import DateRange from './admin/DateRange'
+import { inDates, type Dates } from './admin/dates'
+import Pager from './admin/Pager'
+import { usePage } from './admin/usePage'
 import { brandsOf, brandsOnOrder } from './admin/brands'
 import BrandChip from './admin/BrandChip'
 import { formatBookingTime, normalizeTableName } from './admin/bookings'
@@ -67,10 +76,13 @@ export default function Cashier({
   const [bill, setBill] = useState<Order | null>(null)
   const [closingShift, setClosingShift] = useState(false)
   const [orders, setOrders] = useState<Order[]>([])
+  const now = useNow()
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All')
+  /** Bills of other days: empty shows today's bills and everything still unpaid. */
+  const [billDates, setBillDates] = useState<Dates>({ from: '', to: '' })
   const [name, setName] = useState('')
 
   // Reception: Customer CRM, Wishes & Discount Allow Prompt state
@@ -82,26 +94,26 @@ export default function Cashier({
     discountPct: number
     reason: string
   } | null>(null)
-  const autoBirthdayChecked = useRef(false)
 
   // Reception: Book a Table state
   const [showBookingForm, setShowBookingForm] = useState(false)
   const [bookingFilter, setBookingFilter] = useState<'All' | 'Booked' | 'Arrived' | 'Cancelled'>('All')
-  const [newBooking, setNewBooking] = useState(() => ({
+  const [bookingDraft, setNewBooking] = useState(() => ({
     memberId: '',
     name: '',
     phone: '',
     date: localDate(new Date().toISOString()),
     time: '19:30',
     guests: '4',
-    table: '01',
+    table: '',
     notes: '',
   }))
 
-  // The cashier reopens and refunds bills of the last weeks, so this screen asks for 35 days of orders
-  // and payments. It is declared before the loading effect so the first request already asks for them.
+  // The counter works on today: it holds today's and yesterday's bills plus everything still unpaid, so the
+  // screen stays quick however long the restaurant has been open. Older bills (to reprint or refund) are
+  // fetched when the cashier picks their dates. Declared before the loading effect so the first request asks for it.
   useEffect(() => {
-    setHistoryDays(35)
+    setHistoryDays(2)
     return () => setHistoryDays(0)
   }, [])
 
@@ -141,15 +153,22 @@ export default function Cashier({
   const customers = (adminData.records.customers || []).filter(item => !item.archived)
   const reservations = (adminData.records.reservations || []).filter(item => !item.archived)
   const tables = (adminData.records.tables || []).filter(item => !item.archived)
+  // Tables are named by the restaurant ("01", "T1", "Terrace 2"…): the choice is only ever one that exists.
+  const newBooking = { ...bookingDraft, table: tables.some(item => item.values.name === bookingDraft.table) ? bookingDraft.table : tables[0]?.values.name || '' }
   const messageLogs = (adminData.records.messages || []).filter(item => !item.archived)
   const birthdayCustomersToday = customers.filter(c => isCustomerBirthdayToday(c.values.birthday))
 
   function saveWorkspaceData(next: AdminData) {
     try {
       const validated = dataSchema.parse(next)
-      localStorage.setItem(dataKey, JSON.stringify(validated))
+      putWorkspaceRaw(JSON.stringify(validated))
       setAdminData(validated)
-      void syncWorkspaceToServer(validated)
+      // Nothing is "saved" until the server has it: a failure is shown and the screen goes back to the real data.
+      syncWorkspaceToServer(validated).catch(error => {
+        setNotice('')
+        setError(error instanceof Error ? error.message : 'Not saved. Check the connection and do it again.')
+        setAdminData(loadDemoWorkspace().data)
+      })
       return true
     } catch {
       setError('Could not save reception record.')
@@ -157,52 +176,6 @@ export default function Cashier({
     }
   }
 
-  // AUTO BIRTHDAY WISH (No "Allow" prompt needed — sends automatically for today's birthdays!)
-  useEffect(() => {
-    if (autoBirthdayChecked.current || !birthdayCustomersToday.length) return
-    const todayStr = localDate(new Date().toISOString())
-    const existingMsgs = adminData.records.messages || []
-    const unsentBdays = birthdayCustomersToday.filter(c => {
-      const memId = c.values.memberId || c.id
-      return !existingMsgs.some(
-        m =>
-          m.values.memberId === memId &&
-          m.values.type?.toLowerCase().includes('birthday') &&
-          m.values.sentAt &&
-          localDate(m.values.sentAt) === todayStr
-      )
-    })
-    autoBirthdayChecked.current = true
-    if (!unsentBdays.length) return
-
-    const newBdayMsgs: Entry[] = unsentBdays.map((c, idx) => {
-      const memId = c.values.memberId || c.id
-      const text = `🎂 Happy Birthday ${c.values.name} (${memId})! Wishing you a wonderful celebration from ${adminData.settings.name}! Visit us today for your special Birthday treat.`
-      return {
-        id: 'msg-autobday-' + Date.now() + '-' + idx,
-        archived: false,
-        values: {
-          memberId: memId,
-          customerName: c.values.name,
-          phone: c.values.phone || '',
-          type: 'Auto Birthday Wish',
-          discount: 'Birthday',
-          text,
-          sentAt: new Date().toISOString(),
-          sentBy: 'Auto Birthday System (Reception)',
-        },
-      }
-    })
-    saveWorkspaceData({
-      ...adminData,
-      records: {
-        ...adminData.records,
-        messages: [...newBdayMsgs, ...existingMsgs],
-      },
-    })
-  }, [birthdayCustomersToday, adminData])
-
-  /** Step 2 of the member form: the customer typed their details, the cashier picked the tier. */
   function registerNewMember(newMember: NewMemberValues): boolean {
     if (!newMember.name.trim() || !newMember.phone.trim()) {
       setError('Customer Name and Phone / WhatsApp number are required.')
@@ -210,7 +183,7 @@ export default function Cashier({
     }
     const assignedId = nextMemberId(customers)
     const entry: Entry = {
-      id: 'cust-' + Date.now(),
+      id: newId('cust'),
       archived: false,
       values: {
         memberId: assignedId,
@@ -228,7 +201,7 @@ export default function Cashier({
     const welcomeText = `Welcome to ${adminData.settings.name}, ${entry.values.name}! Your Member ID is ${assignedId} (${entry.values.tier} Tier). Show this ID on your next visit!`
     const nextMessages: Entry[] = [
       {
-        id: 'msg-' + Date.now(),
+        id: newId('msg'),
         archived: false,
         values: {
           memberId: assignedId,
@@ -246,17 +219,17 @@ export default function Cashier({
     if (isCustomerBirthdayToday(entry.values.birthday)) {
       const bdayText = `🎂 Happy Birthday ${entry.values.name} (${assignedId})! Wishing you a wonderful celebration from ${adminData.settings.name}!`
       nextMessages.unshift({
-        id: 'msg-bday-' + Date.now(),
+        id: newId('msg-bday'),
         archived: false,
         values: {
           memberId: assignedId,
           customerName: entry.values.name,
           phone: entry.values.phone,
-          type: 'Auto Birthday Wish',
+          type: 'Birthday wish',
           discount: 'Birthday',
           text: bdayText,
           sentAt: new Date().toISOString(),
-          sentBy: 'Auto Birthday System',
+          sentBy: cashierName,
         },
       })
     }
@@ -295,7 +268,7 @@ export default function Cashier({
     const phone = customer.values.phone || ''
     const text = `🏷️ Special Offer Approved for ${custName} (${memberId} · ${customer.values.tier || 'Member'})! A ${discountPct}% Discount has been approved at ${adminData.settings.name} Reception/Cashier. Thank you for visiting us!`
     const msgEntry: Entry = {
-      id: 'msg-disc-' + Date.now(),
+      id: newId('msg-disc'),
       archived: false,
       values: {
         memberId,
@@ -318,7 +291,7 @@ export default function Cashier({
         url: buildWhatsAppUrl(phone, text),
       })
     }
-    setNotice(`✅ Allowed! ${discountPct}% Discount approved & notification sent to ${custName} (${memberId}).`)
+    setNotice(`✅ Allowed! ${discountPct}% Discount approved for ${custName} (${memberId}).${phone ? ' Tap the WhatsApp button to tell them.' : ''}`)
   }
 
   function bookedTimesFor(tableName: string, date: string) {
@@ -350,7 +323,7 @@ export default function Cashier({
       return
     }
     const bookingEntry: Entry = {
-      id: 'res-' + Date.now(),
+      id: newId('res'),
       archived: false,
       values: {
         name: newBooking.memberId ? `${newBooking.name.trim()} (${newBooking.memberId})` : newBooking.name.trim(),
@@ -368,7 +341,7 @@ export default function Cashier({
     const nextMessages = [...(adminData.records.messages || [])]
     if (bookingEntry.values.phone) {
       nextMessages.unshift({
-        id: 'msg-book-' + Date.now(),
+        id: newId('msg-book'),
         archived: false,
         values: {
           memberId: newBooking.memberId || 'BOOKING',
@@ -400,7 +373,7 @@ export default function Cashier({
         date: localDate(new Date().toISOString()),
         time: '19:30',
         guests: '4',
-        table: tables[0]?.values.name || '01',
+        table: tables[0]?.values.name || '',
         notes: '',
       })
       setNotice(
@@ -452,46 +425,48 @@ export default function Cashier({
       (c.values.tier || '').toLowerCase().includes(q)
     )
   })
+  // Twelve member cards at a time: each card also shows that member's past orders.
+  const memberPage = usePage(matchingCustomers, 12, customerLookupQuery)
 
   const filteredReservations = reservations.filter(r =>
     bookingFilter === 'All' ? true : r.values.status === bookingFilter
   )
 
-  const visible = [...orders]
-    .filter(order => {
-      const matchesFilter =
-        filter === 'All'
-          ? true
-          : filter === 'Bill Requested'
-          ? Boolean(order.billRequested && !paidOrderIds.has(order.id))
-          : filter === 'Unpaid Ready/Served'
-          ? billable(order) && !paidOrderIds.has(order.id)
-          : filter === 'Paid'
-          ? paidOrderIds.has(order.id)
-          : order.status === filter
-      const matchesQuery = (
-        order.id +
-        ' ' +
-        order.table +
-        ' ' +
-        (order.waiterName || '') +
-        ' ' +
-        (order.customerName || '') +
-        ' ' +
-        (order.customerId || '') +
-        ' ' +
-        order.lines.map(line => line.name).join(' ')
-      )
-        .toLowerCase()
-        .includes(query.toLowerCase())
-      return matchesFilter && matchesQuery
-    })
-    .sort((a, b) => {
-      if (Boolean(b.billRequested && !paidOrderIds.has(b.id)) !== Boolean(a.billRequested && !paidOrderIds.has(a.id))) {
-        return b.billRequested ? 1 : -1
-      }
-      return Date.parse(b.created) - Date.parse(a.created)
-    })
+  const pickedDates = Boolean(billDates.from || billDates.to)
+  const paymentOf = new Map(payments.map(payment => [payment.orderId, payment]))
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone: restaurantTimeZone(), hour: '2-digit', minute: '2-digit' })
+  const words = query.trim().toLowerCase()
+  const matchesQuery = (order: Order) =>
+    !words ||
+    [order.id, order.table, order.waiterName || '', order.customerName || '', order.customerId || '', ...order.lines.map(line => line.name)]
+      .join(' ')
+      .toLowerCase()
+      .includes(words)
+
+  // Bills to collect: every order that is not paid yet, whatever day it was opened. Guests who asked for the
+  // bill come first, then the tables that have been waiting longest.
+  // A bill that has been at the table too long without the money coming back is put before everything else.
+  const urgency = (order: Order) => (billOut(order, false, now)?.late ? 2 : order.billRequested ? 1 : 0)
+  const due = orders
+    .filter(order => !paidOrderIds.has(order.id) && matchesQuery(order))
+    .sort((a, b) => urgency(b) - urgency(a) || Date.parse(a.created) - Date.parse(b.created))
+  const billsOut = orders.filter(order => billOut(order, paidOrderIds.has(order.id), now))
+  const billsOutTotal = billsOut.reduce((sum, order) => sum + order.total, 0)
+  const billsLate = billsOut.filter(order => billOut(order, false, now)?.late).length
+  const dueTotal = due.reduce((sum, order) => sum + order.total, 0)
+  const duePage = usePage(due, 12, words)
+
+  // Paid bills: today's, or the dates the cashier picked, newest first. Twenty at a time.
+  const visible = orders
+    .filter(order => paidOrderIds.has(order.id) && (pickedDates ? inDates(localDate(order.created), billDates) : localDate(order.created) === today))
+    .filter(order => (filter === 'All' || paymentOf.get(order.id)?.method === filter) && matchesQuery(order))
+    .sort((a, b) => Date.parse(paymentOf.get(b.id)?.created || b.created) - Date.parse(paymentOf.get(a.id)?.created || a.created))
+  const billPage = usePage(visible, 20, [filter, words, billDates.from, billDates.to].join('|'))
+
+  // What the counter took today, after refunds: the same sum the shift report makes.
+  const paymentsToday = payments.filter(payment => localDate(payment.created) === today)
+  const takenToday = (method?: string) =>
+    paymentsToday.filter(payment => !method || payment.method === method).reduce((sum, payment) => sum + payment.amountCents - refundedCents(payment.id), 0) / 100
 
   return (
     <div className="cashier-shell">
@@ -537,7 +512,7 @@ export default function Cashier({
             <LockKeyhole size={16} />
             Close shift
           </button>
-          <Link className="cashier-new" to="/pos">
+          <Link className="cashier-new" to="/pos" state={{ from: 'cashier' }}>
             <Plus size={18} />
             New order
           </Link>
@@ -559,7 +534,7 @@ export default function Cashier({
                 ? 'Settle ready & served orders, print 80mm thermal receipts, and approve member discounts.'
                 : tab === 'bookings'
                 ? 'Reserve tables for walk-in or phone guests, link Member IDs, and mark guests arrived.'
-                : 'Lookup Member IDs & past orders. Birthday wishes send automatically (No Allow); Discounts ask for Allow.'}
+                : 'Look up Member IDs and past orders, send birthday wishes on WhatsApp, and approve member discounts.'}
             </p>
           </div>
           <div className="cashier-top-actions">
@@ -583,7 +558,7 @@ export default function Cashier({
             >
               <UserPlus size={15} /> + New Member
             </button>
-            <Link to="/pos" className="cashier-btn-solid">
+            <Link to="/pos" state={{ from: 'cashier' }} className="cashier-btn-solid">
               Open POS <ArrowUpRight size={15} />
             </Link>
           </div>
@@ -691,36 +666,42 @@ export default function Cashier({
         )}
 
         <div className="cashier-summary">
+          <div className={due.length ? 'active-kpi' : ''} onClick={() => setTab('billing')}>
+            <Wallet size={20} />
+            <span>
+              To collect
+              <strong>{money(dueTotal)}</strong>
+              <small>
+                {due.length} unpaid {due.length === 1 ? 'bill' : 'bills'} · {readyUnpaidOrders.length} ready to settle
+              </small>
+            </span>
+          </div>
+          <div className={billRequestedOrders.length ? 'kpi-alert' : ''} onClick={() => setTab('billing')}>
+            <Bell size={20} />
+            <span>
+              Bill requests
+              <strong>{billRequestedOrders.length}</strong>
+              <small>{billRequestedOrders.length ? 'Guests are waiting for their bill' : 'Nobody is waiting'}</small>
+            </span>
+          </div>
+          <div onClick={() => setTab('billing')}>
+            <Banknote size={20} />
+            <span>
+              Collected today
+              <strong>{money(takenToday())}</strong>
+              <small>
+                Cash {money(takenToday('Cash'))} · Card {money(takenToday('Card'))} · Online {money(takenToday('Online'))}
+              </small>
+            </span>
+          </div>
           <div onClick={() => setTab('billing')}>
             <ShoppingBag size={20} />
             <span>
-              Orders today
-              <strong>{todaysOrders.length}</strong>
-              <small>{active.length} currently in kitchen/ready</small>
-            </span>
-          </div>
-          <div onClick={() => setTab('billing')}>
-            <Bell size={20} />
-            <span>
-              Ready for Billing
-              <strong>{readyUnpaidOrders.length}</strong>
-              <small>{billRequestedOrders.length} with urgent bill request</small>
-            </span>
-          </div>
-          <div onClick={() => setTab('bookings')}>
-            <Calendar size={20} />
-            <span>
-              Table Bookings (Book a Table)
-              <strong>{reservations.length}</strong>
-              <small>{activeBookingsCount} upcoming · Tap to manage</small>
-            </span>
-          </div>
-          <div onClick={() => setTab('members')}>
-            <Award size={20} />
-            <span>
-              Registered Members & Wishes
-              <strong>{customers.length}</strong>
-              <small>{birthdayCustomersToday.length} 🎂 Birthdays today (Auto-Wish)</small>
+              Bills paid today
+              <strong>{paymentsToday.length}</strong>
+              <small>
+                {todaysOrders.length} orders today · {active.length} in the kitchen
+              </small>
             </span>
           </div>
         </div>
@@ -991,11 +972,11 @@ export default function Cashier({
                   <div>
                     <strong>
                       🎂 {birthdayCustomersToday.length} Member{birthdayCustomersToday.length > 1 ? 's' : ''} Celebrating
-                      Birthday Today! (Auto Birthday Wish Sent ✓)
+                      Birthday Today!
                     </strong>
                     <p>
-                      Birthday Wishes go <b>100% automatically (No Allow required)</b>. Click WhatsApp below to open the
-                      message directly for <b>03098130583</b>, or click <b>Apply 20% Discount (Ask Allow)</b>!
+                      Click WhatsApp below to open the birthday wish for that member, or click{' '}
+                      <b>Apply 20% Discount (Ask Allow)</b>.
                     </p>
                   </div>
                 </div>
@@ -1006,7 +987,7 @@ export default function Cashier({
                       <div key={c.id} className="crm-bday-pill">
                         <span>
                           <b>{c.values.memberId}</b> · {c.values.name} ({c.values.phone}) ·{' '}
-                          <em className="cashier-wish-sent">✓ Wish Auto-Sent</em>
+                          <em className="cashier-wish-sent">🎂 Birthday today</em>
                         </span>
                         {c.values.phone && (
                           <a
@@ -1062,7 +1043,8 @@ export default function Cashier({
 
             <div className="crm-hub-columns">
               <div className="crm-members-list">
-                {matchingCustomers.map(c => {
+                <Pager view={memberPage} noun="members" />
+                {memberPage.rows.map(c => {
                   const memId = c.values.memberId || c.id
                   const bdayToday = isCustomerBirthdayToday(c.values.birthday)
                   const disc = tierDiscountPercent(c.values.tier, bdayToday)
@@ -1131,7 +1113,7 @@ export default function Cashier({
                         </button>
                         {bdayToday && (
                           <span className="crm-btn bday">
-                            <Cake size={13} /> ✓ Birthday Wish Auto-Sent (No Allow)
+                            <Cake size={13} /> Birthday today
                           </span>
                         )}
                         <button
@@ -1159,12 +1141,13 @@ export default function Cashier({
                 <div className="crm-outbox-head">
                   <div>
                     <h3>📲 Reception Birthday & Discount Outbox</h3>
-                    <p>Auto Birthday Wishes (No Allow) & Approved Discounts</p>
+                    <p>Birthday wishes and approved discounts. Tap WhatsApp to send one.</p>
                   </div>
-                  <span>{messageLogs.length} sent</span>
+                  <span>{messageLogs.length} logged</span>
                 </div>
                 <div className="crm-outbox-list">
-                  {messageLogs.map(msg => (
+                  {/* The newest thirty: the log is a reminder of what was written today, not an archive. */}
+                  {messageLogs.slice(0, 30).map(msg => (
                     <div key={msg.id} className="crm-msg-item">
                       <div className="crm-msg-top">
                         <span className="crm-msg-type">{msg.values.type}</span>
@@ -1177,7 +1160,7 @@ export default function Cashier({
                       <p>{msg.values.text}</p>
                       <div className="crm-msg-foot">
                         <span>
-                          {new Date(msg.values.sentAt || Date.now()).toLocaleTimeString('en-US', {
+                          {new Date(msg.values.sentAt || 0).toLocaleTimeString('en-US', {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}{' '}
@@ -1202,197 +1185,201 @@ export default function Cashier({
           </section>
         )}
 
-        {/* TAB 1: LIVE COUNTER & TABLE BILLING QUEUE */}
+        {/* TAB 1: BILLS TO COLLECT, THEN THE PAID BILLS */}
         {tab === 'billing' && (
-          <section className="cashier-orders">
-            <div className="cashier-orders-heading">
-              <div>
-                <h2>Live Counter & Table Billing Queue</h2>
-                <p>Track Waiter, Kitchen status, Customer Member IDs, Served timestamps, and settle bills.</p>
+          <>
+            <section className="cashier-orders cashier-due">
+              <div className="cashier-orders-heading">
+                <div>
+                  <h2>Bills to collect</h2>
+                  <p>Every table and takeaway that has not paid yet. Bill requests come first, then the longest wait.</p>
+                  {billsOut.length > 0 && (
+                    <p className={'cashier-bills-out' + (billsLate ? ' late' : '')} role="status">
+                      <b>
+                        {billsOut.length} bill{billsOut.length > 1 ? 's' : ''} given, payment awaited
+                      </b>{' '}
+                      · {money(billsOutTotal)}
+                      {billsLate ? ` · ${billsLate} waiting over ${BILL_LATE_MINUTES} min` : ''}
+                    </p>
+                  )}
+                </div>
+                <label className="cashier-search">
+                  <Search size={17} />
+                  <input
+                    aria-label="Search bills"
+                    placeholder="Search table, order #, member, waiter or dish…"
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                  />
+                </label>
               </div>
-              <span>{visible.length} orders</span>
-            </div>
-            <div className="cashier-filters">
-              <label>
-                <Search size={17} />
-                <input
-                  aria-label="Search counter orders"
-                  placeholder="Search order #, table, member ID, waiter or dish…"
-                  value={query}
-                  onChange={e => setQuery(e.target.value)}
-                />
-              </label>
-              <select aria-label="Filter counter orders" value={filter} onChange={e => setFilter(e.target.value)}>
-                {[
-                  'All',
-                  'Bill Requested',
-                  'Unpaid Ready/Served',
-                  'Ready',
-                  'Completed',
-                  'Preparing',
-                  'New',
-                  'Paid',
-                ].map(status => (
-                  <option key={status}>{status}</option>
-                ))}
-              </select>
-            </div>
-            <div className="cashier-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Order & Time</th>
-                    <th>Table / Member / Waiter</th>
-                    <th>Items & Notes</th>
-                    <th>Kitchen & Service Stage</th>
-                    <th className="cashier-money">Order Value</th>
-                    <th>Payment / Receipt</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map(order => {
-                    const paidRecord = payments.find(p => p.orderId === order.id)
-                    const isPaid = Boolean(paidRecord)
-                    // Restaurants sharing the place: whose dishes are on this order (none for a single restaurant,
-                    // and none on a bill paid before the restaurants were set up: its money belongs to neither).
-                    const orderBrands = paidRecord && !paidRecord.brands?.length ? [] : brandsOnOrder(brandsOf(adminData.settings), order.lines)
+              {due.length === 0 ? (
+                <div className="module-empty">
+                  <CheckCheck size={30} />
+                  <h3>{words ? 'No unpaid bill matches' : 'Everything is paid'}</h3>
+                  <Link to="/pos" state={{ from: 'cashier' }}>Create a new order →</Link>
+                </div>
+              ) : (
+                <div className="cashier-due-grid">
+                  {duePage.rows.map(order => {
+                    const orderBrands = brandsOnOrder(brandsOf(adminData.settings), order.lines)
+                    const stations = orderTickets(order).filter(ticket => ticket.lines.length > 0)
+                    const out = billOut(order, false, now)
                     return (
-                      <tr
-                        key={order.id}
-                        className={order.billRequested && !isPaid ? 'cashier-row-bill-requested' : ''}
-                      >
-                        <td>
-                          <strong>#{order.id.slice(0, 6).toUpperCase()}</strong>
-                          <small>
-                            {order.id.startsWith('demo') ? 'DEMO · ' : ''}
-                            {new Date(order.created).toLocaleTimeString('en-US', {
-                              timeZone: restaurantTimeZone(),
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </small>
-                          {order.priority && order.priority !== 'Normal' && (
-                            <span className={'cashier-prio prio-' + order.priority.toLowerCase()}>
-                              {order.priority}
-                            </span>
-                          )}
-                        </td>
-                        <td>
-                          <strong>{order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'}</strong>
-                          {order.customerName && (
-                            <small className="cashier-member-meta">
-                              👑 {order.customerName} ({order.customerId || order.membershipTier})
+                      <article key={order.id} className={'cashier-due-card' + (order.billRequested ? ' asked' : '') + (out ? ' bill-out' : '') + (out?.late ? ' late' : '')}>
+                        <header>
+                          <div>
+                            <strong>{order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'}</strong>
+                            <small>
+                              #{order.id.slice(0, 6).toUpperCase()} · {clock(order.created)}
+                              {localDate(order.created) !== today ? ' · ' + localDate(order.created) : ''}
                             </small>
-                          )}
-                          <small className="cashier-waiter-meta">
-                            <UserCheck size={11} /> {order.waiterName || 'POS / Counter'}
-                            {order.guests ? ` · ${order.guests} guests` : ''}
-                          </small>
-                        </td>
-                        <td>
-                          <div className="cashier-items-cell">
-                            {order.lines.map(line => line.qty + ' × ' + line.name).join(', ')}
                           </div>
-                          {orderBrands.length > 0 && (
-                            <div className="cashier-brand-chips" aria-label={orderBrands.length > 1 ? 'Bill shared by these restaurants' : 'Restaurant'}>
-                              {orderBrands.map(brand => (
-                                <BrandChip key={brand.id} brand={brand} logo />
-                              ))}
-                            </div>
-                          )}
-                          {order.note && <small className="cashier-note-tag">Note: {order.note}</small>}
-                        </td>
-                        <td>
-                          <span className={'cashier-status ' + order.status.toLowerCase()}>
-                            {order.status === 'Completed' ? 'Served at Table' : order.status}
+                          <span className={'cashier-status ' + order.status.toLowerCase()}>{order.status === 'Completed' ? 'Served' : order.status}</span>
+                        </header>
+                        {order.billRequested && !out && <span className="cashier-bill-req-pill">🔔 Bill requested</span>}
+                        {out && (
+                          <span className={'cashier-bill-out-pill' + (out.late ? ' late' : '')}>
+                            Bill given · {out.label} · payment awaited{order.waiterName ? ' from ' + order.waiterName : ''}
                           </span>
-                          {order.billRequested && !isPaid && (
-                            <span className="cashier-bill-req-pill">🔔 Bill Requested</span>
-                          )}
-                          {order.status !== 'Completed' && orderTickets(order).filter(t => t.lines.length > 0).length > 1 && (
-                            <div className="station-progress" aria-label="Kitchen stations">
-                              {orderTickets(order)
-                                .filter(t => t.lines.length > 0)
-                                .map(t => (
-                                  <span key={t.id} className={'station-chip s-' + t.status.toLowerCase()}>
-                                    {t.name} · {ticketWord(t)}
-                                  </span>
-                                ))}
-                            </div>
-                          )}
-                          {order.readyAt && (
-                            <small>
-                              Ready:{' '}
-                              {new Date(order.readyAt).toLocaleTimeString('en-US', {
-                                timeZone: restaurantTimeZone(),
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </small>
-                          )}
-                          {order.servedAt && (
-                            <small>
-                              Served:{' '}
-                              {new Date(order.servedAt).toLocaleTimeString('en-US', {
-                                timeZone: restaurantTimeZone(),
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </small>
-                          )}
-                        </td>
-                        <td className="cashier-money">
-                          <strong>{money(order.total)}</strong>
-                          {order.membershipDiscount ? (
-                            <small className="cashier-eligible">
-                              Eligible: {order.membershipDiscount}% Off (Ask Allow)
-                            </small>
-                          ) : null}
-                          {paidRecord && paidRecord.amountCents !== Math.round(order.total * 100) && (
-                            <small>Billed: {money(paidRecord.amountCents / 100)}</small>
-                          )}
-                        </td>
-                        <td>
-                          <span className={isPaid ? 'cashier-paid-pill' : 'cashier-unpaid'}>
-                            {isPaid ? `Paid · ${paidRecord?.method}` : 'Unpaid'}
-                          </span>
-                          {paidRecord && refundedCents(paidRecord.id) > 0 && (
-                            <span className="cashier-refunded-pill">Refunded −{money(refundedCents(paidRecord.id) / 100)}</span>
-                          )}
+                        )}
+                        {order.priority && order.priority !== 'Normal' && <span className={'cashier-prio prio-' + order.priority.toLowerCase()}>{order.priority}</span>}
+                        <p className="cashier-due-items">{order.lines.map(line => line.qty + ' × ' + line.name).join(', ')}</p>
+                        {order.note && <small className="cashier-note-tag">Note: {order.note}</small>}
+                        <small className="cashier-waiter-meta">
+                          <UserCheck size={11} /> {order.waiterName || 'POS / Counter'}
+                          {order.guests ? ` · ${order.guests} guests` : ''}
+                        </small>
+                        {order.customerName && (
+                          <small className="cashier-member-meta">
+                            👑 {order.customerName} ({order.customerId || order.membershipTier})
+                            {order.membershipDiscount ? ` · ${order.membershipDiscount}% member discount` : ''}
+                          </small>
+                        )}
+                        {order.status !== 'Completed' && stations.length > 1 && (
+                          <div className="station-progress" aria-label="Kitchen stations">
+                            {stations.map(ticket => (
+                              <span key={ticket.id} className={'station-chip s-' + ticket.status.toLowerCase()}>
+                                {ticket.name} · {ticketWord(ticket)}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {orderBrands.length > 0 && (
+                          <div className="cashier-brand-chips" aria-label={orderBrands.length > 1 ? 'Bill shared by these restaurants' : 'Restaurant'}>
+                            {orderBrands.map(brand => (
+                              <BrandChip key={brand.id} brand={brand} logo />
+                            ))}
+                          </div>
+                        )}
+                        <footer>
+                          <strong className="cashier-due-amount">{money(order.total)}</strong>
                           <div className="cashier-row-actions">
-                            <button
-                              className="counter-bill-button"
-                              disabled={!!error}
-                              onClick={() => setBill(order)}
-                            >
-                              {isPaid ? 'View / print receipt' : 'Pay / print bill'}
-                            </button>
                             {order.status === 'Ready' && (
-                              <button
-                                type="button"
-                                className="counter-serve-button"
-                                onClick={() => void markCounterServed(order)}
-                                title="Mark order as handed over / served"
-                              >
-                                <CheckCheck size={13} /> Mark Served
+                              <button type="button" className="counter-serve-button" onClick={() => void markCounterServed(order)} title="Mark order as handed over / served">
+                                <CheckCheck size={13} /> Served
                               </button>
                             )}
+                            <button className="counter-bill-button" disabled={!!error} onClick={() => setBill(order)}>
+                              Take payment
+                            </button>
                           </div>
-                        </td>
-                      </tr>
+                        </footer>
+                      </article>
                     )
                   })}
-                </tbody>
-              </table>
-              {!visible.length && (
-                <div className="module-empty">
-                  <ShoppingBag size={30} />
-                  <h3>No matching orders</h3>
-                  <Link to="/pos">Create a new order →</Link>
                 </div>
               )}
-            </div>
-          </section>
+              <Pager view={duePage} noun="unpaid bills" />
+            </section>
+
+            <section className="cashier-orders cashier-paid">
+              <div className="cashier-orders-heading">
+                <div>
+                  <h2>Paid bills</h2>
+                  <p>{pickedDates ? 'Bills of the dates you picked.' : 'Today’s receipts. Pick dates to reprint or refund an older bill.'}</p>
+                </div>
+                <span>
+                  {visible.length} {visible.length === 1 ? 'bill' : 'bills'} · {pickedDates ? 'picked dates' : 'today'}
+                </span>
+              </div>
+              <div className="cashier-filters">
+                <div className="cashier-method-tabs" role="group" aria-label="Payment method">
+                  {['All', 'Cash', 'Card', 'Online'].map(method => (
+                    <button key={method} type="button" className={filter === method ? 'on' : ''} aria-pressed={filter === method} onClick={() => setFilter(method)}>
+                      {method}
+                    </button>
+                  ))}
+                </div>
+                <DateRange value={billDates} onChange={setBillDates} max={today} />
+              </div>
+              <div className="cashier-table-wrap">
+                <table className="cashier-paid-table">
+                  <thead>
+                    <tr>
+                      <th>Bill</th>
+                      <th>Table / guest</th>
+                      <th>Items</th>
+                      <th className="cashier-money">Paid</th>
+                      <th>Method</th>
+                      <th aria-label="Receipt" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {billPage.rows.map(order => {
+                      const paid = paymentOf.get(order.id)!
+                      const refunded = refundedCents(paid.id)
+                      return (
+                        <tr key={order.id}>
+                          <td>
+                            <strong>#{order.id.slice(0, 6).toUpperCase()}</strong>
+                            <small>
+                              {clock(paid.created)}
+                              {pickedDates ? ' · ' + localDate(paid.created) : ''}
+                            </small>
+                          </td>
+                          <td>
+                            <strong>{order.mode === 'Dine-in' ? 'Table ' + order.table : 'Takeaway'}</strong>
+                            <small>
+                              {order.customerName ? '👑 ' + order.customerName : order.waiterName || 'POS / Counter'}
+                              {order.status !== 'Completed' ? ' · ' + order.status.toLowerCase() + ' in kitchen' : ''}
+                            </small>
+                          </td>
+                          <td>
+                            <div className="cashier-items-cell">{order.lines.map(line => line.qty + ' × ' + line.name).join(', ')}</div>
+                          </td>
+                          <td className="cashier-money">
+                            <strong>{money(paid.amountCents / 100)}</strong>
+                            {refunded > 0 && <small className="cashier-refunded-pill">Refunded −{money(refunded / 100)}</small>}
+                          </td>
+                          <td>
+                            <span className="cashier-paid-pill">{paid.method}</span>
+                          </td>
+                          <td className="cashier-receipt-cell">
+                            {order.status === 'Ready' && (
+                              <button type="button" className="counter-serve-button" onClick={() => void markCounterServed(order)}>
+                                <CheckCheck size={13} /> Served
+                              </button>
+                            )}
+                            <button type="button" className="cashier-receipt-button" disabled={!!error} onClick={() => setBill(order)}>
+                              Receipt
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                <Pager view={billPage} noun="bills" />
+                {!visible.length && (
+                  <div className="module-empty">
+                    <ShoppingBag size={30} />
+                    <h3>{pickedDates ? 'No paid bills on these dates' : 'No bills paid yet today'}</h3>
+                  </div>
+                )}
+              </div>
+            </section>
+          </>
         )}
 
         <footer className="cashier-footer">
@@ -1402,7 +1389,8 @@ export default function Cashier({
       </main>
       {bill && (
         <Billing
-          order={bill}
+          // The live order, so dishes added while the bill is open show in the total at once.
+          order={orders.find(order => order.id === bill.id) || bill}
           cashier={cashierName}
           canRefund={management}
           onClose={() => setBill(null)}

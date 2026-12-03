@@ -117,6 +117,22 @@
   min-height: var(--tap);
   justify-content: center;
 }
+/* The same row inside the add / edit employee form: files wait in the list until the employee is saved. */
+.hr-documents-queue .hr-documents-list {
+  margin: 10px 0 12px;
+}
+.hr-documents-queue .hr-documents-file {
+  grid-column: 1 / -1;
+}
+.hr-documents-queue .hr-document-text strong {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 @media (max-width: 600px) {
   .hr-documents-add {
     grid-template-columns: 1fr;

@@ -343,8 +343,9 @@ function Sheet({ data, version }: { data: HrData; version: number }) {
   const to = addDays(from, monthDays(month) - 1)
   const { result, error } = useAttendance(from, to, version)
   const dates = useMemo(() => Array.from({ length: monthDays(month) }, (_, i) => addDays(from, i)), [month, from])
-  const employees = data.employees.filter(e => e.active)
   const days = result?.days || []
+  // Someone who left during this month keeps their row, so the days behind their last pay can be checked.
+  const employees = data.employees.filter(e => e.active || days.some(d => d.employeeId === e.id && d.status !== 'not-joined'))
   const cell = (employeeId: string, date: string) => days.find(d => d.employeeId === employeeId && d.date === date)
 
   return (

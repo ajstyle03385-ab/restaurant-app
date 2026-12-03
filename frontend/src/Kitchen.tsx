@@ -8,7 +8,7 @@ import {
   alertDevice,
   enableDeviceAlerts,
 } from './admin/service'
-import { restaurantTimeZone, dataKey, dataSchema, orderKey, type Brand, type Order, type Station } from './admin/model'
+import { restaurantTimeZone, workspaceInHand, orderKey, type Brand, type Order, type Station } from './admin/model'
 import { MAIN_STATION, assignedStations, orderTickets, ticketWord, type StationTicket } from './admin/stations'
 import { brandOfItem, brandsOf } from './admin/brands'
 import BrandChip from './admin/BrandChip'
@@ -51,9 +51,9 @@ const calledAt = (order: Order, lineId: number) => {
  */
 function savedSetup(): { stations: Station[]; brands: Brand[] } {
   try {
-    const raw = localStorage.getItem(dataKey)
-    if (!raw) return { stations: [], brands: [] }
-    const settings = dataSchema.parse(JSON.parse(raw)).settings
+    const held = workspaceInHand()
+    if (!held) return { stations: [], brands: [] }
+    const settings = held.settings
     return { stations: settings.stations || [], brands: brandsOf(settings) }
   } catch {
     return { stations: [], brands: [] }
@@ -82,6 +82,8 @@ export default function Kitchen({ management = false, userId }: { management?: b
   const [mode, setMode] = useState('All orders')
   const [priorityFilter, setPriorityFilter] = useState('All priorities')
   const [history, setHistory] = useState(false)
+  /** How many finished tickets the history shows: the newest forty, more on request. */
+  const [historyCount, setHistoryCount] = useState(40)
   const [loading, setLoading] = useState(true)
   const [bellEnabled, setBellEnabled] = useState(false)
   /** Finished tickets the cook opened to see the dishes again; all others show as one line. */
@@ -414,7 +416,9 @@ export default function Kitchen({ management = false, userId }: { management?: b
         ) : (
           <div className={'kitchen-columns ' + (history ? 'history' : '')}>
             {columns.map(status => {
-              const tickets = filtered.filter(card => card.column === status)
+              const every = filtered.filter(card => card.column === status)
+              // History: the newest first and only a screenful, so a whole day of finished tickets is never drawn at once.
+              const tickets = history ? every.slice(-historyCount).reverse() : every
               return (
                 <section className={'kitchen-column state-' + status.toLowerCase()} key={status}>
                   <div className="column-heading">
@@ -427,7 +431,7 @@ export default function Kitchen({ management = false, userId }: { management?: b
                         ? 'Preparing (On Stove)'
                         : status}
                     </h2>
-                    <span>{tickets.length}</span>
+                    <span>{every.length}</span>
                   </div>
                   <p className="column-description">
                     {status === 'New'
@@ -648,6 +652,11 @@ export default function Kitchen({ management = false, userId }: { management?: b
                         </article>
                       )
                     })}
+                    {history && every.length > tickets.length && (
+                      <button type="button" className="kitchen-more" onClick={() => setHistoryCount(historyCount + 40)}>
+                        Show 40 older ({every.length - tickets.length} more)
+                      </button>
+                    )}
                     {!tickets.length && (
                       <div className="kitchen-empty">
                         <UtensilsCrossed size={27} />

@@ -1,3 +1,4 @@
+import { STAFF_RECORDS, applyWorkspaceChanges, type Workspace } from './workspace.js'
 import { Router, type Request } from 'express'
 import {
   createOrder,
@@ -6,6 +7,7 @@ import {
   callWaiterForItem,
   cancelOrder,
   requestOrderBill,
+  markBillPrinted,
   addItemsToOrder,
   payOrder,
   refundPayment,
@@ -32,6 +34,8 @@ import {
   periodTotals,
   stateVersion,
   withState,
+  workspaceVersion,
+  loadChanges,
 } from './order-store.js'
 import { MAIN_BRANCH } from './branches.js'
 import { broadcastEvent, type RealtimePayload } from './realtime.js'
@@ -56,6 +60,8 @@ function announceSoldOut(req: Request, soldOut: Availability[]) {
     void notifyAdmins(`${entry.name} is finished: the last limited portions were sold.`, branchOf(req))
   }
 }
+
+import { lightWorkspace, photoFile, restorePhotos } from './menu-photos.js'
 
 export const ordersRouter = Router()
 
@@ -89,8 +95,19 @@ ordersRouter.get('/orders', (req, res) => {
       return
     }
     const since = new Date(Date.now() - Math.max(days, LIVE_DAYS) * 86_400_000).toISOString()
-    const { state } = loadState(db, { since })
-    res.json({ ...state, version, branch: branchOf(req) })
+    // The menu (with its photos) travels only when it changed since the copy this screen already holds.
+    const menuVersion = workspaceVersion(db)
+    const same = req.query.w !== undefined && Number(req.query.w) === menuVersion
+    const menu = { workspaceVersion: menuVersion, workspaceSame: same || undefined }
+    // A screen that already holds version N (and says it can merge) gets only what was written after N.
+    const held = Number(req.query.v)
+    if (req.query.d === '1' && Number.isInteger(held) && held > 0 && held < version) {
+      const workspace = same ? undefined : lightWorkspace(loadState(db, { only: true, workspace: 'shared' }).state.workspace)
+      res.json({ ...loadChanges(db, held), delta: true, workspace, version, ...menu, branch: branchOf(req) })
+      return
+    }
+    const { state } = loadState(db, { since, workspace: same ? 'none' : 'shared' })
+    res.json({ ...state, workspace: lightWorkspace(state.workspace), version, ...menu, branch: branchOf(req) })
   } catch {
     res.status(503).json({ error: 'Order storage unavailable.' })
   }
@@ -138,6 +155,11 @@ ordersRouter.get('/cash', (req, res) => {
 
 ordersRouter.post('/cash', (req, res) => {
   const actor = req.session.user!
+  // Checked before anything is looked up: the cash book is the owner's and the manager's.
+  if (!['owner', 'manager'].includes(actor.role)) {
+    res.status(403).json({ error: 'Only the owner or a manager can move cash.' })
+    return
+  }
   const db = database(req)
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -200,7 +222,7 @@ ordersRouter.post('/shift/close', (req, res) => {
 
 ordersRouter.get('/menu/availability', (req, res) => {
   try {
-    const { state } = loadState(database(req), { since: '9999' })
+    const { state } = loadState(database(req), { only: true, workspace: 'none' })
     res.setHeader('Cache-Control', 'no-store')
     res.json({ availability: Object.values(state.availability || {}) })
   } catch {
@@ -211,7 +233,7 @@ ordersRouter.get('/menu/availability', (req, res) => {
 ordersRouter.post('/menu/availability', (req, res) => {
   const actor = req.session.user!
   try {
-    const { entry, name, all } = withState(database(req), { since: '9999' }, state => ({
+    const { entry, name, all } = withState(database(req), { only: true, workspace: 'shared' }, state => ({
       ...setAvailability(state, req.body, actor),
       all: Object.values(state.availability || {}),
     }))
@@ -233,19 +255,57 @@ ordersRouter.post('/menu/availability', (req, res) => {
 
 // ---------------------------------------------------------------- menu, tables and settings (the "workspace")
 
+/** One dish photo, fetched once by each device and then kept by its browser (the address changes with the photo). */
+ordersRouter.get('/menu-photo/:id', (req, res) => {
+  try {
+    const { state } = loadState(database(req), { only: true, workspace: 'shared' })
+    const file = photoFile(state.workspace, String(req.params.id || ''))
+    if (!file) {
+      res.status(404).end()
+      return
+    }
+    res.setHeader('Content-Type', file.type)
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable')
+    res.end(file.bytes)
+  } catch {
+    res.status(503).end()
+  }
+})
+
 ordersRouter.get('/workspace', (req, res) => {
   try {
-    const { state } = loadState(database(req), { since: '9999' })
-    res.json({ workspace: state.workspace || null })
+    const { state } = loadState(database(req), { only: true, workspace: 'shared' })
+    res.json({ workspace: lightWorkspace(state.workspace) || null })
   } catch {
     res.status(503).json({ error: 'Workspace storage unavailable.' })
   }
 })
 
-/** Lists floor staff keep up to date themselves: guests and their bookings. Everything else is the admin's. */
-const STAFF_RECORDS = ['customers', 'reservations']
-type Workspace = { records?: Record<string, unknown>; [key: string]: unknown }
+/**
+ * Every screen saves through here: only what that device changed, merged into the stored workspace (workspace.ts).
+ */
+ordersRouter.post('/workspace/changes', (req, res) => {
+  const actor = req.session.user!
+  try {
+    const workspace = withState(database(req), { only: true }, state => {
+      state.workspace = restorePhotos(state.workspace, applyWorkspaceChanges(state.workspace as Workspace | undefined, req.body, actor))
+      return state.workspace
+    })
+    const admin = actor.role === 'owner' || actor.role === 'manager'
+    tell(req, {
+      type: 'workspace:updated',
+      actorName: actor.name,
+      actorRole: actor.role,
+      message: admin && (req.body?.settings || Object.keys(req.body?.records || {}).some(list => !STAFF_RECORDS.includes(list))) ? `${actor.name} updated the menu, tables or settings` : undefined,
+    })
+    res.json({ workspace: lightWorkspace(workspace) })
+  } catch (error) {
+    fail(res, error, 'Invalid workspace data.')
+  }
+})
 
+// The whole workspace at once: kept for restoring a backup file and for older screens. Screens use /workspace/changes.
 ordersRouter.post('/workspace', (req, res) => {
   const actor = req.session.user!
   if (!['owner', 'manager', 'waiter', 'cashier'].includes(actor.role)) {
@@ -256,10 +316,11 @@ ordersRouter.post('/workspace', (req, res) => {
     if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) throw new ServiceError(400, 'Invalid workspace data.')
     const sent = req.body as Workspace
     const admin = actor.role === 'owner' || actor.role === 'manager'
-    const workspace = withState(database(req), { since: '9999' }, state => {
+    const workspace = withState(database(req), { only: true }, state => {
       const stored = state.workspace as Workspace | undefined
+      if (!admin && !stored) throw new ServiceError(409, 'This restaurant is not set up yet. Ask the owner to save the menu first.')
       if (admin || !stored) {
-        state.workspace = sent
+        state.workspace = restorePhotos(stored, sent)
       } else {
         // A waiter or cashier can add a guest or a booking, but never touch the menu, prices, tables,
         // taxes or settings: those are kept exactly as the owner or manager saved them.
@@ -267,7 +328,7 @@ ordersRouter.post('/workspace', (req, res) => {
         for (const key of STAFF_RECORDS) {
           if (sent.records && key in sent.records) records[key] = sent.records[key]
         }
-        state.workspace = { ...stored, records }
+        state.workspace = restorePhotos(stored, { ...stored, records })
       }
       return state.workspace
     })
@@ -277,7 +338,7 @@ ordersRouter.post('/workspace', (req, res) => {
       actorRole: actor.role,
       message: admin ? `${actor.name} updated the menu, tables or settings` : undefined,
     })
-    res.json({ workspace })
+    res.json({ workspace: lightWorkspace(workspace) })
   } catch (error) {
     fail(res, error, 'Invalid workspace data.')
   }
@@ -296,6 +357,7 @@ ordersRouter.post(
     '/orders/:id/call-waiter',
     '/orders/:id/cancel',
     '/orders/:id/request-bill',
+    '/orders/:id/bill-printed',
     '/orders/:id/add-items',
     '/orders/:id/pay',
     '/orders/:id/refund',
@@ -307,7 +369,8 @@ ordersRouter.post(
       const id = String(req.params.id || '')
       // The order being worked on is always loaded, however old it is (a refund next month, a retried send).
       const target = id || (typeof req.body?.id === 'string' ? req.body.id : '')
-      const run = <T>(work: (state: State) => T) => withState(db, { ids: [target] }, work)
+      // One order, and the menu to look prices up in: nothing else is read or written for an order action.
+      const run = <T>(work: (state: State) => T) => withState(db, { ids: [target], only: true, workspace: 'shared' }, work)
       const actorInfo = { actorName: actor.name, actorRole: actor.role }
 
       if (req.path.endsWith('/advance')) {
@@ -383,6 +446,20 @@ ordersRouter.post(
           message: `Bill requested for ${placeOf(order)} by ${actor.name}`,
         })
         res.json(order)
+      } else if (req.path.endsWith('/bill-printed')) {
+        // Saved on the order, so every screen shows the bill is out with the waiter and the money is awaited.
+        const order = run(state => markBillPrinted(state, id, actor))
+        tell(req, {
+          type: 'order:bill-printed',
+          orderId: order.id,
+          table: order.table,
+          status: order.status,
+          audience: ['waiter', 'manager', 'owner'],
+          forUser: order.waiterId || undefined,
+          ...actorInfo,
+          message: `Bill printed for ${placeOf(order)}${order.waiterName ? ' — ' + order.waiterName + ',' : ':'} collect it from the counter.`,
+        })
+        res.json(order)
       } else if (req.path.endsWith('/add-items')) {
         const soldOut: Availability[] = []
         const touched: string[] = []
@@ -448,7 +525,7 @@ export function branchFigures(branch: string, since: string) {
 
 /** What the head-office view needs to know about a branch besides its money: its clock and its logo. */
 export function branchProfile(branch: string): { timeZone: string; logo: string } {
-  const workspace = loadState(orderDatabase(branch), { since: '9999' }).state.workspace as { settings?: { timeZone?: unknown; logo?: unknown } } | undefined
+  const workspace = loadState(orderDatabase(branch), { only: true, workspace: 'shared' }).state.workspace as { settings?: { timeZone?: unknown; logo?: unknown } } | undefined
   const settings = workspace?.settings
   return {
     timeZone: typeof settings?.timeZone === 'string' ? settings.timeZone : 'Asia/Karachi',

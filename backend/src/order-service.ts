@@ -67,6 +67,8 @@ export type Order = Omit<z.infer<typeof orderInput>, 'lines'> & {
   paidAt?: string
   billRequested?: boolean
   billRequestedAt?: string
+  /** When the counter last printed this table's bill. Until it is paid, the bill is out with the waiter. */
+  billPrintedAt?: string
   readyItems?: number[]
   /**
    * Dishes the kitchen rang the bell for ("come and take this now"), by line id → when it was last rung.
@@ -409,8 +411,36 @@ function normalizeComparableOrder(input: z.infer<typeof orderInput>) {
     mode: input.mode,
     table: input.table,
     note: input.note,
-    lines: input.lines.map(l => ({ id: l.id, name: l.name, price: l.price, qty: l.qty })),
+    // Name and price are the menu's, not the tablet's, so a retry is the same order when dishes and amounts match.
+    lines: input.lines.map(l => ({ id: l.id, qty: l.qty })),
   }
+}
+
+type LineInput = z.infer<typeof orderLineInput>
+
+/**
+ * The name and price of an ordered dish are the menu's, never the tablet's: whatever the browser sent is
+ * replaced with what the admin saved, and a dish that is not on the menu (any more) is refused.
+ * Without a saved menu (first start, tests) the lines are kept as sent.
+ */
+export function menuPriced<T extends LineInput>(state: Pick<State, 'workspace'>, lines: T[]): T[] {
+  const menu = (state.workspace as { records?: { menu?: unknown } } | undefined)?.records?.menu
+  if (!Array.isArray(menu)) return lines
+  const dishes = new Map<number, { name: string; price: number }>()
+  for (const record of menu) {
+    if (!record || typeof record !== 'object') continue
+    const { id, archived, values } = record as { id?: unknown; archived?: unknown; values?: Record<string, unknown> }
+    if (archived || !values || typeof values !== 'object') continue
+    const cents = Math.round(Number(values.price) * 100)
+    const name = typeof values.name === 'string' ? values.name.trim().slice(0, 150) : ''
+    if (!name || !Number.isSafeInteger(cents) || cents < 0 || cents > 10_000_000) continue
+    dishes.set(Number(id), { name, price: cents / 100 })
+  }
+  return lines.map(line => {
+    const dish = dishes.get(line.id)
+    if (!dish) throw new ServiceError(409, `${line.name} is no longer on the menu. Remove it and send again.`)
+    return { ...line, name: dish.name, price: dish.price }
+  })
 }
 
 export function createOrder(state: State, body: unknown, actor: Actor, soldOut: Availability[] = []): Order {
@@ -432,6 +462,7 @@ export function createOrder(state: State, body: unknown, actor: Actor, soldOut: 
   if (input.mode === 'Dine-in' && !input.table.trim()) {
     throw new ServiceError(400, 'Choose a table.')
   }
+  input.lines = menuPriced(state, input.lines)
   const resolve = stationResolver(state)
   const brandOf = brandResolver(state)
   const configs = stationConfigs(state)
@@ -642,6 +673,19 @@ export function requestOrderBill(state: State, id: string, body: unknown, actor:
 }
 
 /**
+ * The counter printed the bill of an order that is not paid yet: from now the bill is out with the waiter and
+ * the money is awaited. Printing again restarts the wait. Cleared when dishes are added (that bill is out of date).
+ */
+export function markBillPrinted(state: State, id: string, actor: Actor): Order {
+  allow(actor, ['cashier'])
+  const order = state.orders.find(o => o.id === id)
+  if (!order) throw new ServiceError(404, 'Order not found.')
+  if (state.payments.some(p => p.orderId === id)) throw new ServiceError(409, 'This order is already paid.')
+  order.billPrintedAt = new Date().toISOString()
+  return order
+}
+
+/**
  * Adds dishes to a running order. Only the stations that get something new are reopened; stations whose
  * dishes are already done stay done. `touched` receives the ids of the stations that got new work.
  */
@@ -654,10 +698,12 @@ export function addItemsToOrder(
   touched: string[] = []
 ): Order {
   allow(actor, ['waiter', 'cashier'])
-  const { lines, note } = z.object({
+  const parsed = z.object({
     lines: z.array(orderLineInput).min(1).max(100),
     note: z.string().max(250).optional(),
   }).parse(body)
+  const note = parsed.note
+  const lines = menuPriced(state, parsed.lines)
   const order = state.orders.find(o => o.id === id)
   if (!order) throw new ServiceError(404, 'Order not found.')
   if (state.payments.some(p => p.orderId === id)) {
@@ -704,9 +750,14 @@ export function addItemsToOrder(
     order.note = order.note ? `${order.note} | ${note.trim()}` : note.trim()
   }
   order.total = order.lines.reduce((sum, l) => sum + Math.round(l.price * 100) * l.qty, 0) / 100
+  // The printed bill no longer matches the table: it must be printed again before the money is awaited.
+  delete order.billPrintedAt
   order.status = kitchenStatus(order)
   return order
 }
+
+/** The largest discount a cashier gives alone (the highest member discount). More needs the owner or a manager. */
+export const CASHIER_MAX_DISCOUNT = 50
 
 export function payOrder(state: State, id: string, body: unknown, actor: Actor): Payment {
   allow(actor, ['cashier'])
@@ -718,9 +769,14 @@ export function payOrder(state: State, id: string, body: unknown, actor: Actor):
     discountPercent: z.number().min(0).max(100).optional(),
     taxPercent: z.number().min(0).max(50).optional(),
     taxes: z.array(taxInput).max(8).optional(),
+    /** The total the cashier's screen showed, in cents. A bill that changed since is not charged blind. */
+    expectedCents: z.number().int().nonnegative().optional(),
   }).parse(body)
   const order = state.orders.find(o => o.id === id)
   if (!order) throw new ServiceError(404, 'Order not found.')
+  if ((input.discountPercent || 0) > CASHIER_MAX_DISCOUNT && !['owner', 'manager'].includes(actor.role)) {
+    throw new ServiceError(403, `A discount over ${CASHIER_MAX_DISCOUNT}% needs the owner or a manager.`)
+  }
   // Billing does not wait for the kitchen: takeaway guests pay when they order, and a table may ask for its bill
   // at any time. Paying leaves the kitchen status alone, and a paid order takes no more items.
   if (state.payments.some(p => p.orderId === id)) {
@@ -736,6 +792,9 @@ export function payOrder(state: State, id: string, body: unknown, actor: Actor):
   )
   const taxCents = taxLines.reduce((sum, line) => sum + line.cents, 0)
   const amountCents = taxableCents + taxCents
+  if (input.expectedCents !== undefined && input.expectedCents !== amountCents) {
+    throw new ServiceError(409, 'This bill changed (dishes were added or a price changed). Check the new total and take payment again.')
+  }
 
   if (input.method === 'Cash' && !/^\d+(\.\d{1,2})?$/.test(input.received.trim())) {
     throw new ServiceError(400, 'Enter valid cash received.')

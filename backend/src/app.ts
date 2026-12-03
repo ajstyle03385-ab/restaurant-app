@@ -30,7 +30,7 @@ app.use(cors({ origin: frontendOrigins }))
 // Attendance devices (ZKTeco ADMS) post plain text here; they can not log in, so only approved serial numbers count.
 app.use('/iclock', rateLimit({ windowMs: 60000, limit: 1200, standardHeaders: 'draft-8', legacyHeaders: false }))
 app.use('/iclock', iclockRouter)
-app.use(express.json({ limit: '5mb' }))
+app.use(express.json({ limit: '6mb' }))
 app.use('/api', rateLimit({ windowMs: 60000, limit: 5000, standardHeaders: 'draft-8', legacyHeaders: false }))
 app.get('/api/health', (_req, res) => { res.json({ status: 'ok', service: 'restaurant-api' }) })
 app.use('/api/auth', authRouter)

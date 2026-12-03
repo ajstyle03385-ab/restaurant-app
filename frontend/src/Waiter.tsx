@@ -48,19 +48,20 @@ import { orderTickets, ticketWord } from './admin/stations'
 import { CancelOrderDialog } from './admin/CancelOrder'
 import './admin/StationSettings.css'
 import { loadDemoWorkspace } from './admin/demo-data'
+import Pager from './admin/Pager'
+import { usePage } from './admin/usePage'
 import {
   buildWhatsAppUrl,
-  dataKey,
+  putWorkspaceRaw,
   dataSchema,
-  initialData,
   isCustomerBirthdayToday,
-  localDate,
   money,
   nextMemberId,
   tierDiscountPercent,
   type AdminData,
   type Entry,
   type Order,
+  newId,
 } from './admin/model'
 import { usePayments } from './admin/usePayments'
 import { elapsedMinutes } from './admin/kitchen-orders'
@@ -74,11 +75,12 @@ import './Kitchen.css'
 import { availabilityMap, useAvailability } from './admin/availability'
 import { brandOfItem, brandStyle, brandsOf, brandsOnOrder } from './admin/brands'
 import BrandChip from './admin/BrandChip'
+import { billOut, useNow } from './admin/bill-out'
 
 const QUICK_MODIFIERS = ['Less spicy', 'Extra spicy', 'No onions', 'No garlic', 'Sauce on side', 'Kids portion', 'Serve first']
 /** The restaurant tab this tablet had open last, when several restaurants share the place. */
 const brandTabKey = 'restaurant-waiter-brand-tab'
-/** "Bonewi and Pave Cafe", "A, B and C". */
+/** "Bonwei and Pave Cafe", "A, B and C". */
 const nameList = (names: string[]) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1])
 
 export default function Waiter({
@@ -92,7 +94,8 @@ export default function Waiter({
 }) {
   const { payments } = usePayments()
   const board = availabilityMap(useAvailability())
-  const [adminData, setAdminData] = useState<AdminData>(initialData)
+  // What this tablet last received (or an empty restaurant), never the sample menu.
+  const [adminData, setAdminData] = useState<AdminData>(() => loadDemoWorkspace().data)
   const [orders, setOrders] = useState<Order[]>([])
   const [allOrdersForHistory, setAllOrdersForHistory] = useState<Order[]>([])
   const [error, setError] = useState('')
@@ -101,10 +104,12 @@ export default function Waiter({
   const [notice, setNotice] = useState('')
   const [sound, setSound] = useState(false)
   const [tab, setTab] = useState<'queue' | 'order' | 'floor' | 'members'>('queue')
+  const [lane, setLane] = useState<'all' | 'ready' | 'served' | 'kitchen'>('all')
+  const now = useNow()
 
   // Tablet Order Pad state
   const [mode, setMode] = useState<'Dine-in' | 'Takeaway'>('Dine-in')
-  const [selectedTable, setSelectedTable] = useState('01')
+  const [tableChoice, setSelectedTable] = useState('')
   const [guests, setGuests] = useState(2)
   const [priority, setPriority] = useState<'Normal' | 'Rush' | 'VIP'>('Normal')
   const [category, setCategory] = useState('All items')
@@ -129,7 +134,6 @@ export default function Waiter({
   } | null>(null)
   const [showNewMemberForm, setShowNewMemberForm] = useState(false)
   const [lastWhatsAppLink, setLastWhatsAppLink] = useState<{ label: string; url: string } | null>(null)
-  const autoBirthdayChecked = useRef(false)
 
   const audio = useRef<AudioContext | null>(null)
   const seen = useRef(new Set<string>())
@@ -163,6 +167,8 @@ export default function Waiter({
   const lineBrand = (line: { id: number; brand?: string }) =>
     brands.find(brand => brand.id === line.brand) || brandOfDish.get(line.id) || brands[0]
   const tables = (adminData.records.tables || []).filter(item => !item.archived)
+  // Tables are named by the restaurant ("01", "T1", "Terrace 2"…): the choice is only ever one that exists.
+  const selectedTable = tables.some(item => item.values.name === tableChoice) ? tableChoice : tables[0]?.values.name || ''
   const customers = (adminData.records.customers || []).filter(item => !item.archived)
   const messageLogs = (adminData.records.messages || []).filter(item => !item.archived)
 
@@ -266,73 +272,20 @@ export default function Waiter({
   function saveWorkspaceData(next: AdminData) {
     try {
       const validated = dataSchema.parse(next)
-      localStorage.setItem(dataKey, JSON.stringify(validated))
+      putWorkspaceRaw(JSON.stringify(validated))
       setAdminData(validated)
-      void syncWorkspaceToServer(validated)
+      // Nothing is "saved" until the server has it: a failure is shown and the screen goes back to the real data.
+      syncWorkspaceToServer(validated).catch(error => {
+        setNotice('')
+        setError(error instanceof Error ? error.message : 'Not saved. Check the connection and do it again.')
+        setAdminData(loadDemoWorkspace().data)
+      })
       return true
     } catch {
       setError('Could not save customer data.')
       return false
     }
   }
-
-  // AUTO BIRTHDAY WISH (No "Allow" prompt needed — sends automatically for today's birthdays!)
-  useEffect(() => {
-    if (autoBirthdayChecked.current || !birthdayCustomersToday.length) return
-    const todayStr = localDate(new Date().toISOString())
-    const existingMsgs = adminData.records.messages || []
-    const unsentBdays = birthdayCustomersToday.filter(c => {
-      const memId = c.values.memberId || c.id
-      return !existingMsgs.some(
-        m =>
-          m.values.memberId === memId &&
-          m.values.type?.toLowerCase().includes('birthday') &&
-          m.values.sentAt &&
-          localDate(m.values.sentAt) === todayStr
-      )
-    })
-    autoBirthdayChecked.current = true
-    if (!unsentBdays.length) return
-
-    const newBdayMsgs: Entry[] = unsentBdays.map((c, idx) => {
-      const memId = c.values.memberId || c.id
-      const text = `🎂 Happy Birthday ${c.values.name} (${memId})! Wishing you a wonderful celebration from ${adminData.settings.name}! Visit us today for your special Birthday treat.`
-      return {
-        id: 'msg-autobday-' + Date.now() + '-' + idx,
-        archived: false,
-        values: {
-          memberId: memId,
-          customerName: c.values.name,
-          phone: c.values.phone || '',
-          type: 'Auto Birthday Wish',
-          discount: 'Birthday',
-          text,
-          sentAt: new Date().toISOString(),
-          sentBy: 'Auto Birthday System',
-        },
-      }
-    })
-    const updated = {
-      ...adminData,
-      records: {
-        ...adminData.records,
-        messages: [...newBdayMsgs, ...existingMsgs],
-      },
-    }
-    try {
-      const validated = dataSchema.parse(updated)
-      localStorage.setItem(dataKey, JSON.stringify(validated))
-      setAdminData(validated)
-      void syncWorkspaceToServer(validated)
-      setNotice(
-        `🎂 Auto Birthday Wish automatically sent to: ${unsentBdays
-          .map(c => `${c.values.name} (${c.values.memberId})`)
-          .join(', ')}!`
-      )
-    } catch {
-      // ignore
-    }
-  }, [birthdayCustomersToday, adminData])
 
   function selectCustomerWithDiscountPrompt(customer: Entry) {
     const memId = customer.values.memberId || customer.id
@@ -366,7 +319,7 @@ export default function Waiter({
     }
     const assignedId = nextMemberId(customers)
     const entry: Entry = {
-      id: 'cust-' + Date.now(),
+      id: newId('cust'),
       archived: false,
       values: {
         memberId: assignedId,
@@ -383,7 +336,7 @@ export default function Waiter({
     const nextCustomers = [entry, ...(adminData.records.customers || [])]
     const welcomeText = `Welcome to ${adminData.settings.name}, ${entry.values.name}! Your Member ID is ${assignedId} (${entry.values.tier} Tier · ${tierDiscountPercent(entry.values.tier)}% Member Discount). Show this ID on your next visit!`
     const msgEntry: Entry = {
-      id: 'msg-' + Date.now(),
+      id: newId('msg'),
       archived: false,
       values: {
         memberId: assignedId,
@@ -414,7 +367,7 @@ export default function Waiter({
         `🎉 New Member Registered! ID: ${assignedId} (${entry.values.name} · ${entry.values.tier}). ${
           tierDiscountPercent(entry.values.tier, isCustomerBirthdayToday(entry.values.birthday)) > 0
             ? 'Please click ALLOW on the discount prompt if you want to apply their discount.'
-            : 'Welcome message logged!'
+            : 'Tap the WhatsApp button to send their welcome card.'
         }`
       )
       return true
@@ -436,7 +389,7 @@ export default function Waiter({
         : `🏷️ Special Offer for ${custName} (${memberId} · ${customer.values.tier || 'Member'})! A ${discountPct}% Membership Discount has been activated on your order at ${adminData.settings.name}. Thank you for being our valued guest!`
 
     const msgEntry: Entry = {
-      id: 'msg-' + Date.now(),
+      id: newId('msg'),
       archived: false,
       values: {
         memberId,
@@ -673,7 +626,7 @@ export default function Waiter({
               isSelectedBirthday ? 'Birthday' : selectedCustomer.values.tier
             } Discount (You save ${money(savings)})! Earned +${earnedPts} loyalty points.`
             nextMessages.unshift({
-              id: 'msg-' + Date.now(),
+              id: newId('msg'),
               archived: false,
               values: {
                 memberId: selectedCustomer.values.memberId || selectedCustomer.id,
@@ -706,7 +659,7 @@ export default function Waiter({
           `Order sent to Kitchen KDS for ${mode === 'Dine-in' ? 'Table ' + selectedTable : 'Takeaway'}${
             selectedCustomer
               ? ` · Linked to ${selectedCustomer.values.name} (${selectedCustomer.values.memberId}${
-                  activeDiscountPct > 0 ? ` · ${activeDiscountPct}% Discount applied & message sent!` : ''
+                  activeDiscountPct > 0 ? ` · ${activeDiscountPct}% discount requested: the cashier confirms it on the bill` : ''
                 })`
               : ''
           }!`
@@ -723,6 +676,52 @@ export default function Waiter({
   const paidIds = new Set(payments.map(p => p.orderId))
   const ready = orders.filter(o => o.status === 'Ready')
   const inKitchen = orders.filter(o => o.status === 'New' || o.status === 'Preparing')
+  // Tables that have their food but have not paid. The ones still needing a bill come first.
+  const served = orders
+    .filter(o => o.status === 'Completed' && !paidIds.has(o.id))
+    // Tables holding a printed bill come first: their money still has to be carried to the counter.
+    .sort(
+      (a, b) =>
+        Number(Boolean(b.billPrintedAt)) - Number(Boolean(a.billPrintedAt)) ||
+        Number(Boolean(a.billRequested)) - Number(Boolean(b.billRequested)) ||
+        Date.parse(a.created) - Date.parse(b.created)
+    )
+  const oldestFirst = (list: Order[]) => [...list].sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+  // The service board: one block per job, most urgent on top. Every block is a grid of cards that
+  // fills the width of the tablet, so ten tables fit on a screen without swiping sideways.
+  /** This waiter's unpaid bill on a table, if it has one: new dishes belong on it, not on a second bill. */
+  const runningOn = (name: string) =>
+    orders
+      .filter(o => o.mode === 'Dine-in' && o.table === name && !paidIds.has(o.id))
+      .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))[0]
+  const runningHere = mode === 'Dine-in' && !appendTargetOrder ? runningOn(selectedTable) : undefined
+  const lanes = [
+    {
+      key: 'ready' as const,
+      state: 'ready',
+      title: 'Serve now',
+      hint: 'Ready in the kitchen. Carry it to the table, then mark it served.',
+      empty: 'Nothing to carry right now. A ready order rings here.',
+      list: oldestFirst(ready),
+    },
+    {
+      key: 'served' as const,
+      state: 'completed',
+      title: 'Served · bill to pay',
+      hint: 'Food is on the table. Ask the cashier for the bill when the guests are done.',
+      empty: 'No table is waiting to pay.',
+      list: served,
+    },
+    {
+      key: 'kitchen' as const,
+      state: 'preparing',
+      title: 'In the kitchen',
+      hint: 'Sent to the kitchen. These move up by themselves when the food is ready.',
+      empty: 'Nothing is cooking for your tables.',
+      list: oldestFirst(inKitchen),
+    },
+  ]
+  const servedDue = served.reduce((sum, o) => sum + o.total, 0)
   const cartTotal = cart.reduce((s, l) => s + l.price * l.qty, 0)
   // The restaurants on the order being built: the cart, plus what the table already ordered when adding to it.
   const cartBrands = cart.length
@@ -747,6 +746,8 @@ export default function Waiter({
       (c.values.tier || '').toLowerCase().includes(q)
     )
   })
+  // Twelve member cards at a time: each card also shows that member's past orders.
+  const memberPage = usePage(matchingCustomers, 12, customerLookupQuery)
 
   return (
     <div className="kitchen-display waiter-tablet-shell">
@@ -768,7 +769,7 @@ export default function Waiter({
             }}
           >
             <Bell size={15} />
-            Service & Pickup ({ready.length} Ready)
+            Service ({ready.length} ready)
           </button>
           <button
             type="button"
@@ -776,7 +777,7 @@ export default function Waiter({
             onClick={() => setTab('floor')}
           >
             <LayoutGrid size={15} />
-            Table Floor ({tables.length})
+            Tables ({tables.length})
           </button>
           <button
             type="button"
@@ -784,7 +785,7 @@ export default function Waiter({
             onClick={() => setTab('order')}
           >
             <Plus size={15} />
-            {appendTargetOrder ? `Add to Table ${appendTargetOrder.table}` : 'Take Tablet Order'}
+            {appendTargetOrder ? `Add to Table ${appendTargetOrder.table}` : 'New order'}
           </button>
           <button
             type="button"
@@ -792,7 +793,7 @@ export default function Waiter({
             onClick={() => setTab('members')}
           >
             <Award size={15} />
-            Members & Birthdays ({customers.length})
+            Members ({customers.length})
           </button>
         </div>
         <nav className="waiter-header-links">
@@ -804,8 +805,8 @@ export default function Waiter({
       <main className="kitchen-main">
         <div className="kitchen-toolbar">
           <h2>
-            {ready.length} Ready to Serve · {inKitchen.length} Cooking · {customers.length} Members (
-            {birthdayCustomersToday.length} 🎂 Birthdays Today)
+            {ready.length} to serve · {served.length} served, bill to pay · {inKitchen.length} in the kitchen
+            {birthdayCustomersToday.length > 0 && ` · 🎂 ${birthdayCustomersToday.length} birthday today`}
           </h2>
           <div className="waiter-toolbar-actions">
             <button type="button" onClick={enableSound} disabled={sound}>
@@ -908,10 +909,10 @@ export default function Waiter({
                   <div>
                     <strong>
                       🎂 {birthdayCustomersToday.length} Member{birthdayCustomersToday.length > 1 ? 's' : ''} Celebrating
-                      Birthday Today! (Auto Birthday Wish Sent ✓)
+                      Birthday Today!
                     </strong>
                     <p>
-                      Birthday Wishes are sent <b>100% automatically (No Allow needed)</b>! Applying the 20% Birthday
+                      Wish them in person, or open their card to send a wish on WhatsApp. Applying the 20% Birthday
                       Discount to an order will ask for your <b>Allow</b> confirmation.
                     </p>
                   </div>
@@ -921,7 +922,7 @@ export default function Waiter({
                     <div key={c.id} className="crm-bday-pill">
                       <span>
                         <b>{c.values.memberId}</b> · {c.values.name} ({c.values.phone}) ·{' '}
-                        <em>✓ Wish Auto-Sent</em>
+                        <em>🎂 Birthday today</em>
                       </span>
                       <button
                         type="button"
@@ -967,7 +968,8 @@ export default function Waiter({
             <div className="crm-hub-columns">
               {/* LEFT: CUSTOMER CARDS WITH PAST ORDERS */}
               <div className="crm-members-list">
-                {matchingCustomers.map(c => {
+                <Pager view={memberPage} noun="members" />
+                {memberPage.rows.map(c => {
                   const memId = c.values.memberId || c.id
                   const bdayToday = isCustomerBirthdayToday(c.values.birthday)
                   const disc = tierDiscountPercent(c.values.tier, bdayToday)
@@ -1042,7 +1044,7 @@ export default function Waiter({
                         </button>
                         {bdayToday && (
                           <span className="crm-btn bday">
-                            <Cake size={13} /> ✓ Birthday Wish Auto-Sent (No Allow)
+                            <Cake size={13} /> Birthday today
                           </span>
                         )}
                         <button
@@ -1071,12 +1073,13 @@ export default function Waiter({
                 <div className="crm-outbox-head">
                   <div>
                     <h3>📲 Birthday & Discount Message Log</h3>
-                    <p>Auto & manual notifications sent to members</p>
+                    <p>Messages written for members. Tap WhatsApp to send one.</p>
                   </div>
-                  <span>{messageLogs.length} sent</span>
+                  <span>{messageLogs.length} logged</span>
                 </div>
                 <div className="crm-outbox-list">
-                  {messageLogs.map(msg => (
+                  {/* The newest thirty: the log is a reminder of what was written today, not an archive. */}
+                  {messageLogs.slice(0, 30).map(msg => (
                     <div key={msg.id} className="crm-msg-item">
                       <div className="crm-msg-top">
                         <span className="crm-msg-type">{msg.values.type}</span>
@@ -1089,7 +1092,7 @@ export default function Waiter({
                       <p>{msg.values.text}</p>
                       <div className="crm-msg-foot">
                         <span>
-                          {new Date(msg.values.sentAt || Date.now()).toLocaleTimeString('en-US', {
+                          {new Date(msg.values.sentAt || 0).toLocaleTimeString('en-US', {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}{' '}
@@ -1107,7 +1110,7 @@ export default function Waiter({
                       </div>
                     </div>
                   ))}
-                  {!messageLogs.length && <p className="crm-no-orders">No messages sent yet.</p>}
+                  {!messageLogs.length && <p className="crm-no-orders">No messages yet.</p>}
                 </div>
               </aside>
             </div>
@@ -1362,7 +1365,7 @@ export default function Waiter({
                           <div className="intel-msg-btns">
                             {isSelectedBirthday && (
                               <span className="crm-btn bday">
-                                <Cake size={12} /> ✓ Birthday Wish Auto-Sent (No Allow)
+                                <Cake size={12} /> Birthday today
                               </span>
                             )}
                             {activeDiscountPct === 0 && autoMemberDiscount > 0 ? (
@@ -1456,11 +1459,30 @@ export default function Waiter({
                         ))}
                       </div>
                     </div>
+                    {runningHere && (
+                      <div className="waiter-running-note" role="status">
+                        <span>
+                          <b>Table {selectedTable} already has a bill</b> (#{runningHere.id.slice(0, 6).toUpperCase()} · {money(runningHere.total)}).
+                          Sending now would make a second, separate bill.
+                        </span>
+                        <button type="button" onClick={() => setAppendTargetOrder(runningHere)}>
+                          <Plus size={14} /> Add to this bill
+                        </button>
+                      </div>
+                    )}
                     {mode === 'Dine-in' && (
                       <>
                         <div className="meta-group">
                           <label>Table #</label>
-                          <select value={selectedTable} onChange={e => setSelectedTable(e.target.value)}>
+                          <select
+                            value={selectedTable}
+                            onChange={e => {
+                              setSelectedTable(e.target.value)
+                              // A table that is already eating gets its new dishes on the same bill.
+                              const open = runningOn(e.target.value)
+                              if (open) setAppendTargetOrder(open)
+                            }}
+                          >
                             {tables.map(t => (
                               <option key={t.id} value={t.values.name}>
                                 Table {t.values.name} ({t.values.area} · {t.values.seats} seats)
@@ -1751,64 +1773,49 @@ export default function Waiter({
         )}
 
         {tab === 'queue' && (
-          <div className="kitchen-columns waiter-four-cols">
-            {(['Ready', 'New', 'Preparing', 'Completed'] as const).map(status => {
-              const columnOrders = orders.filter(o =>
-                status === 'Completed' ? o.status === 'Completed' && !paidIds.has(o.id) : o.status === status
-              )
-              return (
-                <section className={'kitchen-column state-' + status.toLowerCase()} key={status}>
+          <div className="waiter-service">
+            <div className="waiter-lane-tabs" role="group" aria-label="Show">
+              <button type="button" className={lane === 'all' ? 'on' : ''} aria-pressed={lane === 'all'} onClick={() => setLane('all')}>
+                All tables <b>{ready.length + served.length + inKitchen.length}</b>
+              </button>
+              {lanes.map(item => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={'lane-' + item.key + (lane === item.key ? ' on' : '')}
+                  aria-pressed={lane === item.key}
+                  onClick={() => setLane(item.key)}
+                >
+                  {item.title} <b>{item.list.length}</b>
+                </button>
+              ))}
+            </div>
+            {lanes
+              .filter(item => lane === 'all' || lane === item.key)
+              .map(item => (
+                <section className={'kitchen-column waiter-lane state-' + item.state} key={item.key}>
                   <div className="column-heading">
-                    <h2>
-                      {status === 'Ready'
-                        ? '1. Pick up & Serve'
-                        : status === 'New'
-                        ? '2. Sent to Kitchen'
-                        : status === 'Preparing'
-                        ? '3. Chef Cooking'
-                        : '4. Served · Table Bill'}
-                    </h2>
-                    <span>{columnOrders.length}</span>
+                    <h2>{item.title}</h2>
+                    <span>{item.list.length}</span>
                   </div>
                   <p className="column-description">
-                    {status === 'Ready'
-                      ? 'Prepared by Kitchen · Pick up & serve to table'
-                      : status === 'New'
-                      ? 'Waiting for Kitchen to start cooking'
-                      : status === 'Preparing'
-                      ? 'Live kitchen preparation in progress'
-                      : 'Food received at table · Send bill to Cashier'}
+                    {item.hint}
+                    {item.key === 'served' && served.length > 0 && (
+                      <b>
+                        {' '}
+                        {money(servedDue)} still to be paid · {served.filter(o => o.billRequested).length} of {served.length} bills requested
+                      </b>
+                    )}
                   </p>
-                  {columnOrders.map(o => {
+                  <div className="waiter-lane-grid">
+                  {item.list.map(o => {
                     const mins = elapsedMinutes(o.created, Date.now())
                     const readyCount = (o.readyItems || []).length
                     // Whose dish each line is, only worth showing when the order mixes restaurants.
                     const mixed = brandsOnOrder(brands, o.lines).length > 1
-                    return (
-                      <article className="kitchen-ticket" key={o.id}>
-                        <div className="kitchen-ticket-top">
-                          <span>
-                            #{o.id.slice(0, 6).toUpperCase()} · {o.waiterName || waiterName}
-                          </span>
-                          <span className="ticket-age">
-                            <Clock size={12} /> {mins}m
-                          </span>
-                        </div>
-                        <div className="ticket-title-row">
-                          <h3>{o.mode === 'Dine-in' ? 'Table ' + o.table : 'Takeaway'}</h3>
-                          {o.priority && o.priority !== 'Normal' && (
-                            <span className={'priority-badge priority-' + o.priority.toLowerCase()}>{o.priority}</span>
-                          )}
-                        </div>
-                        {o.customerName && (
-                          <div className="ticket-member-tag">
-                            👑 <b>{o.customerName}</b> ({o.customerId || o.membershipTier || 'Member'})
-                            {o.membershipDiscount ? ` · ${o.membershipDiscount}% OFF` : ''}
-                          </div>
-                        )}
-                        {o.guests && <small className="ticket-guests-meta">👥 {o.guests} Guests · Total {money(o.total)}</small>}
-                        {!o.guests && <small className="ticket-guests-meta">Total {money(o.total)}</small>}
-
+                    const status = o.status
+                    const isServed = status === 'Completed'
+                    const dishes = (
                         <ul>
                           {o.lines.map(l => {
                             const itemDone = o.status === 'Ready' || o.status === 'Completed' || (o.readyItems || []).includes(l.id)
@@ -1831,6 +1838,53 @@ export default function Waiter({
                             )
                           })}
                         </ul>
+                    )
+                    const out = billOut(o, false, now)
+                    return (
+                      <article className={'kitchen-ticket waiter-ticket' + (isServed ? ' is-served' : '') + (o.billRequested ? ' bill-asked' : '') + (out ? ' bill-out' : '') + (out?.late ? ' late' : '')} key={o.id}>
+                        <div className="kitchen-ticket-top">
+                          <span>
+                            #{o.id.slice(0, 6).toUpperCase()} · {o.waiterName || waiterName}
+                          </span>
+                          <span className="ticket-age">
+                            <Clock size={12} /> {mins}m
+                          </span>
+                        </div>
+                        <div className="ticket-title-row">
+                          <h3>{o.mode === 'Dine-in' ? 'Table ' + o.table : 'Takeaway'}</h3>
+                          {o.priority && o.priority !== 'Normal' && (
+                            <span className={'priority-badge priority-' + o.priority.toLowerCase()}>{o.priority}</span>
+                          )}
+                        </div>
+                        {o.customerName && (
+                          <div className="ticket-member-tag">
+                            👑 <b>{o.customerName}</b> ({o.customerId || o.membershipTier || 'Member'})
+                            {o.membershipDiscount ? ` · ${o.membershipDiscount}% OFF` : ''}
+                          </div>
+                        )}
+                        {out && (
+                          <div className={'ticket-bill-out' + (out.late ? ' late' : '')} role="status">
+                            <b>Bill given · {out.label}</b>
+                            <span>Take {money(o.total)} to the counter</span>
+                          </div>
+                        )}
+                        <small className="ticket-guests-meta">
+                          {o.guests ? `👥 ${o.guests} guests · ` : ''}
+                          <b>{money(o.total)}</b>
+                          {status === 'New' ? ' · waiting for the kitchen' : status === 'Preparing' ? ' · cooking' : ''}
+                          {isServed && o.servedAt ? ` · served ${elapsedMinutes(o.servedAt, Date.now())}m ago` : ''}
+                        </small>
+
+                        {isServed ? (
+                          <details className="ticket-dishes">
+                            <summary>
+                              {o.lines.reduce((sum, l) => sum + l.qty, 0)} dishes · {o.lines.map(l => l.qty + '× ' + l.name).join(', ')}
+                            </summary>
+                            {dishes}
+                          </details>
+                        ) : (
+                          dishes
+                        )}
 
                         {(() => {
                           // Progress of each kitchen station, when the order is split between stations.
@@ -1891,7 +1945,7 @@ export default function Waiter({
                               onClick={() => void serve(o)}
                               disabled={!!error}
                             >
-                              <span>Mark served / collected</span>
+                              <span>Mark served</span>
                               <CheckCheck size={16} />
                             </button>
                           )}
@@ -1903,7 +1957,7 @@ export default function Waiter({
                           >
                             <CreditCard size={15} />
                             <span>
-                              {o.billRequested ? 'Bill Requested at Cashier ✓' : 'Request Bill at Cashier'}
+                              {o.billRequested ? 'Bill requested ✓' : 'Request bill'}
                             </span>
                           </button>
 
@@ -1915,7 +1969,7 @@ export default function Waiter({
                               setTab('order')
                             }}
                           >
-                            <Plus size={14} /> Add More Items to Order
+                            <Plus size={14} /> Add items
                           </button>
 
                           {/* Served orders are cancelled by the manager; a waiter can cancel until then. */}
@@ -1928,20 +1982,15 @@ export default function Waiter({
                       </article>
                     )
                   })}
-                  {!columnOrders.length && (
-                    <div className="kitchen-empty">
-                      <ChefHat size={24} />
-                      <h3>No tickets here</h3>
-                      <p>
-                        {status === 'Ready'
-                          ? 'When Kitchen marks an order Ready, it will ring here.'
-                          : 'Orders move automatically as service progresses.'}
-                      </p>
+                  </div>
+                  {!item.list.length && (
+                    <div className="kitchen-empty waiter-lane-empty">
+                      <ChefHat size={20} />
+                      <p>{item.empty}</p>
                     </div>
                   )}
                 </section>
-              )
-            })}
+              ))}
           </div>
         )}
       </main>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Ban, KeyRound, Pencil, Plus, RotateCcw } from 'lucide-react'
 import type { Entry, Station } from './model'
 import { activeBranch, getBranches, serviceRequest, type Branch } from './service'
-import { blankStation, menuCategories, upsertStation } from './stations'
+import { blankStation, menuCategories, takesCategoryFrom, upsertStation } from './stations'
 import { StationForm } from './StationSettings'
 import PasswordField from './PasswordField'
 import { minPasswordLength as minLength, suggestUsername, when, type Login, type Role } from './staff-logins'
@@ -310,8 +310,8 @@ function StationPicker({ kitchen, picked, onChange }: { kitchen: Kitchen; picked
             isNew
             showStaff={false}
             taken={name => stations.some(item => item.name.trim().toLowerCase() === name.toLowerCase())}
-            categories={menuCategories(menu)}
-            ownerOf={category => stations.find(item => item.categories.includes(category))?.name}
+            categoriesFor={picked => menuCategories(menu, picked)}
+            ownerOf={(category, picked) => stations.find(item => item.categories.includes(category) && takesCategoryFrom({ brands: picked }, item))?.name}
             onCancel={() => setAdding(null)}
             onSave={station => {
               onCreate(station)

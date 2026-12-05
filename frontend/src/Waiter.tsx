@@ -162,6 +162,14 @@ export default function Waiter({
       (shownCategory === 'All items' || item.category === shownCategory) &&
       (item.name + ' ' + item.category).toLowerCase().includes(search.toLowerCase())
   )
+  // On an upright tablet the order sits below a long menu: a bar at the bottom of the screen jumps to it.
+  const cartBox = useRef<HTMLElement>(null)
+  const cartCount = cart.reduce((sum, line) => sum + line.qty, 0)
+  // The shown dishes under their category, categories in the menu's own order.
+  const menuGroups = categories
+    .filter(name => name !== 'All items')
+    .map(name => ({ name, items: shownMenu.filter(item => item.category === name) }))
+    .filter(group => group.items.length > 0)
   // Whose dish a cart line is: by the menu item, also one that is sold out or off the menu by now.
   const brandOfDish = new Map((adminData.records.menu || []).map(item => [Number(item.id), brandOfItem(brands, item.values)]))
   const lineBrand = (line: { id: number; brand?: string }) =>
@@ -1574,19 +1582,21 @@ export default function Waiter({
                       onChange={e => setSearch(e.target.value)}
                     />
                   </label>
-                  <div className="waiter-cat-pills">
-                    {categories.map(c => (
-                      <button
-                        key={c}
-                        type="button"
-                        className={shownCategory === c ? 'active' : ''}
-                        onClick={() => setCategory(c)}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
                 </div>
+              </div>
+
+              {/* Outside the controls block so it can stay pinned under the header while the waiter scrolls the dishes. */}
+              <div className="waiter-cat-pills">
+                {categories.map(c => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={shownCategory === c ? 'active' : ''}
+                    onClick={() => setCategory(c)}
+                  >
+                    {c}
+                  </button>
+                ))}
               </div>
 
               {activeBrand && !shownMenu.length && (
@@ -1597,42 +1607,53 @@ export default function Waiter({
                 </p>
               )}
 
-              <div className="waiter-menu-grid">
-                {shownMenu.map(item => {
-                  const inCart = cart.find(l => l.id === item.id)
-                  const stock = board.get(item.id)
-                  return (
-                    <button
-                      type="button"
-                      key={item.id}
-                      className={'waiter-dish-card ' + (inCart ? 'in-cart' : '') + (stock?.status === 'out' ? ' dish-unavailable' : '')}
-                      aria-disabled={stock?.status === 'out'}
-                      onClick={() => addToCart(item)}
-                    >
-                      <div className="waiter-dish-top">
-                        <span className="dish-cat-tag">{item.category}</span>
-                        {stock && (
-                          <span className={'dish-status-tag ' + stock.status}>
-                            {stock.status === 'out' ? 'Finished' : stock.portions ? `${stock.portions} left` : 'Low'}
-                          </span>
-                        )}
-                        {inCart && <span className="dish-qty-badge">{inCart.qty}×</span>}
-                      </div>
-                      <strong>{item.name}</strong>
-                      <small>{item.detail}</small>
-                      <div className="waiter-dish-bottom">
-                        <span className="dish-price">{money(item.price)}</span>
-                        <span className="dish-add-btn">
-                          <Plus size={15} /> Add
-                        </span>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
+              {/* Dishes under their category heading, in the menu's own order, so a waiter finds a dish the way the
+                  printed menu lists it. One picked category, or a search, shows just those dishes. */}
+              {menuGroups.map(group => (
+                <section className="waiter-menu-group" key={group.name} aria-label={group.name}>
+                  {menuGroups.length > 1 && (
+                    <h4 className="waiter-menu-heading">
+                      {group.name} <small>{group.items.length}</small>
+                    </h4>
+                  )}
+                  <div className="waiter-menu-grid">
+                    {group.items.map(item => {
+                      const inCart = cart.find(l => l.id === item.id)
+                      const stock = board.get(item.id)
+                      return (
+                        <button
+                          type="button"
+                          key={item.id}
+                          className={'waiter-dish-card ' + (inCart ? 'in-cart' : '') + (stock?.status === 'out' ? ' dish-unavailable' : '')}
+                          aria-disabled={stock?.status === 'out'}
+                          onClick={() => addToCart(item)}
+                        >
+                          <div className="waiter-dish-top">
+                            <span className="dish-cat-tag">{item.category}</span>
+                            {stock && (
+                              <span className={'dish-status-tag ' + stock.status}>
+                                {stock.status === 'out' ? 'Finished' : stock.portions ? `${stock.portions} left` : 'Low'}
+                              </span>
+                            )}
+                            {inCart && <span className="dish-qty-badge">{inCart.qty}×</span>}
+                          </div>
+                          <strong>{item.name}</strong>
+                          <small>{item.detail}</small>
+                          <div className="waiter-dish-bottom">
+                            <span className="dish-price">{money(item.price)}</span>
+                            <span className="dish-add-btn">
+                              <Plus size={15} /> Add
+                            </span>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </section>
+              ))}
             </div>
 
-            <aside className="waiter-pad-cart">
+            <aside className="waiter-pad-cart" ref={cartBox}>
               <div className="waiter-cart-head">
                 <div>
                   <h3>
@@ -1769,6 +1790,23 @@ export default function Waiter({
                 </button>
               </div>
             </aside>
+            {cart.length > 0 && (
+              <div className="waiter-cart-bar" role="region" aria-label="Order so far">
+                <button type="button" className="waiter-cart-bar-view" onClick={() => cartBox.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                  <ShoppingBag size={18} />
+                  <span>
+                    <b>
+                      {cartCount} {cartCount === 1 ? 'item' : 'items'} · {money(activeDiscountPct > 0 ? finalEstimatedTotal : cartTotal)}
+                    </b>
+                    <small>See the order</small>
+                  </span>
+                </button>
+                <button type="button" className="waiter-cart-bar-send" disabled={busy} onClick={() => void submitTabletOrder()}>
+                  {busy ? 'Sending…' : appendTargetOrder ? `Add to Table ${appendTargetOrder.table}` : 'Send to kitchen'}
+                  <Send size={16} />
+                </button>
+              </div>
+            )}
           </section>
         )}
 

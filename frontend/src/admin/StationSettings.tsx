@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, ChefHat, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Entry, Station } from './model'
-import { blankStation, categoriesWithoutStation, menuCategories, stationForMenuItem, upsertStation } from './stations'
+import { blankStation, categoriesWithoutStation, menuCategories, placeBrands, stationForMenuItem, takesCategoryFrom, upsertStation } from './stations'
 import { serviceRequest } from './service'
 import '../Store.css'
 import './TaxSettings.css'
@@ -40,7 +40,8 @@ export default function StationSettings({
     // Read again when a login is placed on or taken off a station, so new logins show by name.
   }, [placedLogins])
 
-  const categories = menuCategories(menu)
+  const brands = placeBrands()
+  const brandName = (id: string) => brands.find(brand => brand.id === id)?.name
   const loose = stations.length ? categoriesWithoutStation(stations, menu) : []
   const blank = blankStation
   const loginName = (id: string) => logins.find(login => login.id === id)?.name || 'Removed login'
@@ -60,6 +61,8 @@ export default function StationSettings({
           <small className="store-muted">
             Give each part of the kitchen its own screen. Choose the menu categories a station cooks: every dish in those
             categories goes to that screen by itself, so a new dish only needs its category.
+            {brands.length > 0 &&
+              ` If ${brands.map(brand => brand.name).join(' and ')} have separate kitchens, make a station for each and choose its restaurant. If they share one kitchen, leave the restaurant on "All".`}
           </small>
         </div>
         <button type="button" className="store-btn small" onClick={() => setEditing(blank())}>
@@ -88,6 +91,13 @@ export default function StationSettings({
             <li key={station.id}>
               <span>
                 <strong>{station.name}</strong>
+                {brands.length > 0 && (
+                  <small className="station-brand-line">
+                    {(station.brands || []).some(brandName)
+                      ? 'Cooks for: ' + (station.brands || []).map(brandName).filter(Boolean).join(', ')
+                      : 'Cooks for: all restaurants'}
+                  </small>
+                )}
                 {station.categories.length ? (
                   <span className="station-cats">
                     {station.categories.map(category => (
@@ -96,6 +106,8 @@ export default function StationSettings({
                       </span>
                     ))}
                   </span>
+                ) : (station.brands || []).some(brandName) ? (
+                  <small>Every dish of {(station.brands || []).map(brandName).filter(Boolean).join(' and ')}, except categories given to another station</small>
                 ) : (
                   <small>No categories yet — nothing is sent here</small>
                 )}
@@ -115,6 +127,7 @@ export default function StationSettings({
                         <li key={item.id}>
                           {item.values.name}
                           <em>
+                            {brands.length > 0 ? (brandName(item.values.brand) || brands[0].name) + ' · ' : ''}
                             {item.values.category}
                             {item.values.station === station.id ? ' · set on the dish' : ''}
                           </em>
@@ -165,8 +178,10 @@ export default function StationSettings({
           station={editing}
           isNew={!stations.some(item => item.id === editing.id)}
           taken={name => stations.some(item => item.id !== editing.id && item.name.trim().toLowerCase() === name.toLowerCase())}
-          categories={[...new Set([...categories, ...editing.categories])]}
-          ownerOf={category => stations.find(item => item.id !== editing.id && item.categories.includes(category))?.name}
+          categoriesFor={picked => [...new Set([...menuCategories(menu, picked), ...editing.categories])]}
+          ownerOf={(category, picked) =>
+            stations.find(item => item.id !== editing.id && item.categories.includes(category) && takesCategoryFrom({ brands: picked }, item))?.name
+          }
           logins={logins}
           stationOf={id => stations.find(item => item.id !== editing.id && item.staff.includes(id))?.name}
           onCancel={() => setEditing(null)}
@@ -185,7 +200,7 @@ export function StationForm({
   station,
   isNew,
   taken,
-  categories,
+  categoriesFor,
   ownerOf,
   logins = [],
   stationOf = () => undefined,
@@ -196,8 +211,10 @@ export function StationForm({
   station: Station
   isNew: boolean
   taken: (name: string) => boolean
-  categories: string[]
-  ownerOf: (category: string) => string | undefined
+  /** The menu categories to offer, given the restaurants ticked on the form (none ticked = all restaurants). */
+  categoriesFor: (brands: string[]) => string[]
+  /** The other station that would lose this category if it is ticked here. */
+  ownerOf: (category: string, brands: string[]) => string | undefined
   logins?: KitchenLogin[]
   stationOf?: (loginId: string) => string | undefined
   showStaff?: boolean
@@ -206,6 +223,9 @@ export function StationForm({
 }) {
   const [name, setName] = useState(station.name)
   const [picked, setPicked] = useState<string[]>(station.categories)
+  const places = placeBrands()
+  const [forBrands, setForBrands] = useState<string[]>((station.brands || []).filter(id => places.some(brand => brand.id === id)))
+  const categories = categoriesFor(forBrands)
   const [serveNow, setServeNow] = useState(station.serveNow)
   const [staff, setStaff] = useState<string[]>(station.staff)
   const [error, setError] = useState('')
@@ -215,7 +235,8 @@ export function StationForm({
     const clean = name.trim()
     if (!clean) return setError('Give the station a name, e.g. Pizza.')
     if (taken(clean)) return setError('Another station already has this name.')
-    onSave({ ...station, name: clean, categories: picked, serveNow, staff })
+    // A category ticked before the restaurant was changed, and not on that restaurant's menu, is not kept.
+    onSave({ ...station, name: clean, categories: picked.filter(category => categories.includes(category)), serveNow, staff, brands: forBrands })
   }
 
   return (
@@ -227,12 +248,35 @@ export function StationForm({
         </label>
       </div>
 
+      {places.length > 0 && (
+        <div className="station-group">
+          <span className="store-label">Which restaurant's dishes are cooked here</span>
+          <div className="station-picks">
+            <label className={'station-pick' + (forBrands.length ? '' : ' on')}>
+              <input type="radio" name={'station-brands-' + station.id} checked={!forBrands.length} onChange={() => setForBrands([])} />
+              All restaurants <em>one shared kitchen</em>
+            </label>
+            {places.map(brand => (
+              <label key={brand.id} className={'station-pick' + (forBrands.includes(brand.id) ? ' on' : '')}>
+                <input type="checkbox" checked={forBrands.includes(brand.id)} onChange={() => setForBrands(toggle(forBrands, brand.id))} />
+                {brand.name} only
+              </label>
+            ))}
+          </div>
+          <small className="store-muted">
+            {forBrands.length
+              ? 'Tick categories below to cook only those here. Tick none, and every dish of this restaurant comes here (except categories given to another station).'
+              : 'The categories ticked below are cooked here whichever restaurant the dish is from.'}
+          </small>
+        </div>
+      )}
+
       <div className="station-group">
         <span className="store-label">Menu categories cooked here</span>
         {categories.length ? (
           <div className="station-picks">
             {categories.map(category => {
-              const owner = ownerOf(category)
+              const owner = ownerOf(category, forBrands)
               return (
                 <label key={category} className={'station-pick' + (picked.includes(category) ? ' on' : '')}>
                   <input type="checkbox" checked={picked.includes(category)} onChange={() => setPicked(toggle(picked, category))} />

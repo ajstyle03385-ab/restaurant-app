@@ -163,10 +163,10 @@ export function setBranchName(name: string) {
   branchName = name.trim().slice(0, 100)
 }
 
-/** What a new restaurant starts with: tables to rename, and an empty menu to fill in. */
+/** What a new restaurant starts with: nothing. The owner adds the tables, the menu, the stations and the staff. */
 function emptyRestaurant(): AdminData {
   const start = initialData()
-  return { ...start, settings: { ...start.settings, name: branchName || 'Bonwei' }, records: { ...start.records, menu: [] } }
+  return { ...start, settings: { ...start.settings, name: branchName || 'Bonwei' }, records: { ...start.records, menu: [], tables: [] } }
 }
 
 export function loadDemoWorkspace() {

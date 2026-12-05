@@ -2394,3 +2394,34 @@
   border-color: var(--danger);
   box-shadow: inset 4px 0 0 var(--danger), var(--shadow-sm);
 }
+
+/* Bookings sent from the restaurant's website, waiting for staff to confirm and choose a table */
+.cashier-source-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: var(--info-soft);
+  color: var(--info);
+  vertical-align: middle;
+}
+
+.cashier-request-badge {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  background: var(--warn);
+  color: #fff;
+}
+
+.booking-free-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}

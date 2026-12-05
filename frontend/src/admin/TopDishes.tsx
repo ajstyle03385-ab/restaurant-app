@@ -31,6 +31,10 @@ export default function TopDishes({
   const ranked = rankDishes(sales.rows, by)
   const shown = showAll ? ranked : ranked.slice(0, 5)
   const best = ranked[0]?.[by] || 1
+  const unsoldGroups = [...new Set(sales.unsold.map(item => item.category || 'Other'))].map(name => ({
+    name,
+    items: sales.unsold.filter(item => (item.category || 'Other') === name).map(item => item.name),
+  }))
 
   return (
     <div className="exec-panel top-dishes">
@@ -94,17 +98,28 @@ export default function TopDishes({
         </button>
       )}
 
+      {/* Closed until asked for: a new menu can have a hundred dishes nobody has ordered yet. Opened, they are
+          listed under their category so the owner can see which part of the menu is not moving. */}
       {sales.unsold.length > 0 && ranked.length > 0 && (
-        <div className="top-dishes-unsold">
-          <strong>
-            Not ordered in this period ({sales.unsold.length})
-          </strong>
-          <div>
-            {sales.unsold.map(item => (
-              <span key={item.name}>{item.name}</span>
+        <details className="top-dishes-unsold">
+          <summary>
+            <span>
+              <b>{sales.unsold.length}</b> {sales.unsold.length === 1 ? 'dish' : 'dishes'} not ordered in this period
+            </span>
+            <em className="when-closed">Show</em>
+            <em className="when-open">Hide</em>
+          </summary>
+          <div className="top-dishes-unsold-list">
+            {unsoldGroups.map(group => (
+              <div className="top-dishes-unsold-group" key={group.name}>
+                <strong>
+                  {group.name} <small>{group.items.length}</small>
+                </strong>
+                <p>{group.items.join(' · ')}</p>
+              </div>
             ))}
           </div>
-        </div>
+        </details>
       )}
     </div>
   )

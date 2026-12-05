@@ -423,7 +423,7 @@ export default function Records({
                 >
                   <option value="">
                     Automatic — by category (
-                    {stationForMenuItem(stations, { category: editing.values.category || '' })?.name || 'no station yet: shows on every screen'})
+                    {stationForMenuItem(stations, { category: editing.values.category || '', brand: editing.values.brand || '' })?.name || 'no station yet: shows on every screen'})
                   </option>
                   {stations.map(station => (
                     <option key={station.id} value={station.id}>

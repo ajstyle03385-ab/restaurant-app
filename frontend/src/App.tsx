@@ -499,6 +499,7 @@ export default function App({
                   <i className="dot busy" /> Busy <i className="dot booked" /> Booked <i className="dot" /> Free
                 </small>
               </span>
+              {tables.length === 0 && <p className="pos-no-tables">No tables yet. The owner adds them in Admin → Tables &amp; Zones.</p>}
               <div className="pos-table-grid" role="listbox" aria-label="Table">
                 {tables.map(item => {
                   const name = item.values.name

@@ -1,0 +1,166 @@
+# Pavé Cafe menu, typed from the client's three PDFs (Bar Menu, Dessert Pave, Pave Cafe Menu).
+# One dish per line:  name | price | description (optional).   A line starting with "## " opens a category.
+# scripts/import-menu.mjs loads this file into a running install.
+
+## Starters
+Quesadilla | 1699 | A Mexican classic served with a house salsa and sour cream
+Chicken Finger | 1595 | Boneless strips of white chicken meat dipped in batter or breading and deep-fried until golden and crispy
+Mozzarella Stick | 1595 | Elongated pieces of mozzarella cheese coated in seasoned breadcrumbs or batter and deep-fried until golden and crispy
+Tempura Prawns | 2299 | House favorite batter fried prawns served with French fries, tartar sauce
+Dynamite Prawns | 2299 | Crispy battered shrimp prawns tossed in a creamy, spicy, and tangy sauce
+Buffalo Wings | 1499 | Chicken wing drumettes and flats, deep-fried until crisp and tossed in a tangy, spicy sauce
+Honey Mustard Wings | 1499 | Glazed wings in a sweet mustard sauce
+Plain Fries | 599 | French fries served with garlic mayo
+Nacho Fries | 1399 | Crispy seasoned curly fries loaded with melted nacho cheese, spiced salsa, sour cream and jalapeños
+
+## Soup
+Mushroom Velouté Soup | 999 | Served with garlic bread
+Clear Vegetable Soup | 699 | Served with garlic bread
+Soup of the Day: Tomato Soup | 899 | Served with garlic bread
+
+## Salads
+Caesar Salad | 1699 | Grilled chicken, parmesan, served with a house Caesar dressing and croutons, sundried tomato and black olives
+Halloumi Salad | 1799 | Fried halloumi, cherry tomatoes, balsamic dressing, fresh greens and chickpeas
+
+## Poultry
+Pave Creme Stuffed Chicken with Spanish Rigatoni | 2199 | Deep fried chicken stuffed with cheese, served with spinach pasta & sauce
+Chicken Cordon Bleu | 2299 | Deep fried chicken stuffed with cheese, turkey bacon, served with mashed potatoes, sautéed vegetables & home made spicy creamy sauce
+Classic Chicken Parmigiana (Parmesan Style) | 2299 | Crusted chicken breast with marinara sauce, spaghetti and melted cheese
+Chicken Teriyaki | 2099 | Grilled chicken in teriyaki sauce, served with salad & steamed rice
+Chicken Cashew Nut | 2199 | Stir fried chicken, cashew nuts, mushrooms with garlic rice
+Chicken Populate | 2199 | Black olive, capsicum and cheese served with creamy herb sauce, mashed potatoes & sautéed vegetables
+
+## Sea Food
+Fish And Chips | 2499 | English style battered fried fish with tartar sauce & French fries
+Tuscan Fish | 2599 | Grilled fish, Tuscan sauce, served with mashed potatoes and sautéed vegetables
+Pink Salmon | 3999 | Pan seared salmon with creamy sauce served with vegetables & mashed potato
+Lemon Butter Fish | 2599 | Grilled fish with cherry tomatoes, caper, and lemon butter sauce served with mashed potatoes and sautéed vegetables
+Sea Food Platter | 4299 | Grilled fish fillet, grilled prawns, fried calamari served with a burn chili sauce, mashed potatoes & sautéed vegetables
+Capers Fish | 2599 | Pan seared fish with caper lemon butter sauce served with vegetables & mashed potato
+Tamarind Fish | 2699 | Batter-fried fish, glazed & topped with tamarind sauce, served with white rice & salad
+
+## Steaks
+Pave Mushroom Steak | 3499 | Classic grilled tenderloin with mushroom sauce, served with mashed potatoes and sautéed vegetables
+Steak with Bearnaise Sauce (Beef) | 3399 | Classic grilled tenderloin and bearnaise sauce, served with mashed potatoes and sautéed vegetables
+Chimichurri (Beef) | 3199 | Grilled filet mignon, chimichurri, steamed vegetable and side of salad
+Grill Chicken Steak | 2599 | Grilled chicken breast with mushroom & peppercorn sauce, served with mashed potatoes and sautéed vegetables
+Chicken Paponata | 2499 | Grilled chicken breast with paponata sauce served with vegetable & mashed potato
+
+## Pastas
+Pave Alfredo Pasta | 2199 | Roast chicken in a classic alfredo and mushroom sauce
+Penne Pasta | 1999 | Served with enhanced chicken, olive, mushrooms in spicy tomato sauce
+Lasagna | 2299 | Beef/chicken ragu, bechamel sauce, house pasta and mozzarella cheese served with garlic bread
+Prawn Linguini | 2799 | Linguini tossed in a creamy parmesan herb sauce with seared prawns
+Carbonara Pasta | 2499 | Spaghetti tossed with house spicy carbonara sauce, with grilled chicken, turkey bacon & parmesan
+
+## Burgers & Sandwiches
+Pave Ranchera Beef Burger | 2199 | Charcoal grilled beef burger with cheddar cheese, pickle, mushroom in house bread. Served with French fries and coleslaw
+Ohio Smash Burger | 1899 | Two smashed beef patties with double the cheese, jalapeno, onion, mushroom. Served with French fries and coleslaw
+Classic Chicken Burger | 1599 | Grilled chicken patty, melted cheese, jalapenos pickle, caramelized onions and house bread. Served with French fries and coleslaw
+Crispy Fried Chicken Burger | 1699 | Crispy fried chicken fillet with special burger sauce, cheddar cheese, and iceberg lettuce. Served with French fries and coleslaw
+Fish Burger | 2499 | Breaded fish fillet, lettuce, mozzarella cheese, pickled cucumbers with tartar sauce, served with fries
+Classic Club Sandwich | 1899 | Grilled chicken, turkey bacon, cheese, egg & lettuce in house bread. Served with French fries and coleslaw
+Pollo Alla Parmigiana Sandwich | 1899 | Crispy breast topped with cheese & marinara sauce, served with French fries and coleslaw
+Steak Filet Sandwich (Beef) | 2199 | Our rendition of the classic Philly cheese steak sandwich. Served with French fries and coleslaw
+Grilled Beef Sandwich | 2299 | Grilled beef, melted cheese, olive & mushroom in house bread. Served with French fries and coleslaw
+Grilled Chicken Panini | 1799 | Grilled chicken, mushrooms, turkey bacon & melted cheese in house bread. Served with French fries and coleslaw
+
+## Pizza
+Pave Pizza | 2399 | Tender steak strip, tomato sauce, vegetable, mushroom, olive & jalapeños
+Pepperoni Pizza | 2299 | Rich tomato sauce, mozzarella, and crispy pepperoni slices
+Fajita Pizza | 2299 | Spicy fajita chicken with bell peppers, onions, & melted cheese on a zesty tomato base
+Truffle Pizza | 2399 | Earthy mushrooms drizzled with aromatic truffle oil over a delicate cheese blend
+Alfredo Pizza | 2099 | Chicken, mushroom, Alfredo sauce, oregano & extra-virgin olive oil
+Cheese Lover Pizza | 2299 | A blend of mozzarella, cheddar, parmesan, & pizza mix melted to golden perfection
+Vegetarian Pizza | 1999 | Multi vegetables, Italian sauce, mushroom, olives & extra-virgin olive oil
+
+## Winter Menu
+Cheddar Soup | 999 | Thick & creamy fish, prawn & potato, served with garlic bread
+Sea Food Basket | 2699 | Fish fillets, prawns, calamari rings and fries, served with tartar sauce
+Chili Garlic Prawn | 2999 | Pan-seared prawns in spicy sambal sauce served with garlic rice
+Tuscan Prawn | 2999 | Pan-seared prawns in creamy Tuscan sauce made with spinach and sundried tomatoes, served with garlic rice
+Jumbo Prawn | 2999 | Grilled jumbo prawns with garlic butter sauce, served with vegetable & rice
+Supreme Chicken (Steak) | 2799 | Grilled chicken breast fillet coated in spicy Cajun sauce, served with fries & salad
+Pave Sea Food Pizza | 2999 | Italian sauce, fish, calamari, prawn & extra-virgin olive oil
+
+## Desserts
+Cookies Oven Ice Cream | 1199
+Sizzler Brownie | 799
+Pave Cheese Cake Slice | 899
+Tree Milk Slice | 899
+Bread Pudding | 799
+Molten Lava with Ice Cream | 1199
+
+## Hot Beverages
+Cappuccino | 649
+Caffe Latte | 749 | Vanilla, Caramel or Hazelnut
+Caffe Americano | 549
+Flat White | 599
+Mocha | 545
+Cortado | 545
+Hot Chocolate | 695
+Rose Latte | 749
+Spanish Latte | 695
+Macadamia Nut | 649
+
+## Cold Beverages
+Iced Americano | 749
+Iced Latte | 749
+Iced Mocha | 799
+Iced Lotus Latte | 999
+Pistachio Ice Latte | 1149
+Rose Ice Latte | 1149
+Spanish Ice Latte | 1149
+Tiramisu Ice Latte | 1149
+Macadamia Nut Ice Latte | 1049
+
+## Matcha
+Classic Matcha | 1049
+Spanish Matcha | 1099
+Mango Matcha | 1099
+Strawberry Matcha | 1099
+Coconut Matcha | 1099
+Dirty Matcha | 1099
+Mango & Coconut Matcha | 1099
+Summer Breeze Matcha | 1049
+
+## Mojitos
+Passion Fruit Mojito | 549
+Mango Mojito | 549
+Kiwi Mojito | 549
+Green Apple Mojito | 549
+Strawberry Mojito | 549
+Wildmint Mojito | 549
+Blueberry Mojito | 549
+Spice Dragon Mojito | 549
+Coco-Gin Mojito | 549
+
+## Mocktails
+Mint Margarita | 399
+Pina Colada | 599
+Red Desert | 499
+
+## Ice Tea
+Strawberry Ice Tea | 999
+Mango Ice Tea | 999
+Kiwi Ice Tea | 999
+Green Apple Ice Tea | 949
+Hibiscus Ice Tea | 949
+
+## Frappe
+Vanilla Frappe | 1199
+Caramel Frappe | 1199
+Chocolate Frappe | 1199
+
+## Pave Special
+UBY Strawberry | 1299
+UBY Mango | 1299
+UBY Coconut | 1299
+
+## Beverages
+Coke Tin | 249
+Sprite Tin | 249
+Coke Tin Diet | 249
+Sprite Tin Diet | 249
+Large Water | 249
+Small Water | 149

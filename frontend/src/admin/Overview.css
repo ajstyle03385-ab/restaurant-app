@@ -875,31 +875,77 @@
 
 .top-dishes-unsold {
   margin-top: 18px;
-  padding-top: 16px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
 }
 
-.top-dishes-unsold strong {
-  display: block;
-  margin-bottom: 10px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--text-2);
-}
-
-.top-dishes-unsold div {
+.top-dishes-unsold summary {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.top-dishes-unsold span {
-  padding: 4px 11px;
-  border-radius: var(--radius-pill);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--tap);
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
   background: var(--warn-soft);
   color: var(--warn);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  list-style: none;
+}
+
+.top-dishes-unsold summary::-webkit-details-marker {
+  display: none;
+}
+
+.top-dishes-unsold summary em {
+  font-style: normal;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.top-dishes-unsold[open] .when-closed,
+.top-dishes-unsold:not([open]) .when-open {
+  display: none;
+}
+
+.top-dishes-unsold-group {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.top-dishes-unsold-group:last-child {
+  border-bottom: 0;
+}
+
+.top-dishes-unsold-group strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.top-dishes-unsold-group small {
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
   font-size: var(--fs-xs);
-  font-weight: 500;
+}
+
+.top-dishes-unsold-group p {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+@media (max-width: 700px) {
+  .top-dishes-unsold-group {
+    grid-template-columns: 1fr;
+  }
 }
 
 .top-dish-bar-track {
@@ -1204,4 +1250,16 @@
   .exec-urgent-btn {
     width: 100%;
   }
+}
+
+/* Opened, the unsold list keeps to a fixed height and scrolls inside, so it never pushes the page far down. */
+.top-dishes-unsold-list {
+  max-height: 420px;
+  margin-top: 8px;
+  padding-right: 6px;
+  overflow-y: auto;
+}
+.top-dishes-unsold-group strong small {
+  display: inline-block;
+  width: auto;
 }

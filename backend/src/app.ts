@@ -4,6 +4,7 @@ import { frontendOrigins } from './origins.js'
 import { authRouter } from './auth.js'
 import { iclockRouter } from './hr.js'
 import { webDir } from './web.js'
+import { publicFormsRouter } from './public-forms.js'
 import cors from 'cors'
 import helmet from 'helmet'
 import { rateLimit } from 'express-rate-limit'
@@ -26,6 +27,9 @@ app.use(
     },
   })
 )
+// The restaurant's public website sends Book a Table and Become a Member here. It sits before the staff CORS
+// and login rules because it keeps its own: website address only, a few forms per visitor, write-only.
+app.use('/api/public', publicFormsRouter())
 app.use(cors({ origin: frontendOrigins }))
 // Attendance devices (ZKTeco ADMS) post plain text here; they can not log in, so only approved serial numbers count.
 app.use('/iclock', rateLimit({ windowMs: 60000, limit: 1200, standardHeaders: 'draft-8', legacyHeaders: false }))

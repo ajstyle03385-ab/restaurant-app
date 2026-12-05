@@ -3538,3 +3538,154 @@ button.kitchen-ticket-done:hover {
 .waiter-ticket.bill-out.late {
   border-color: var(--danger);
 }
+
+/* Waiter menu: dishes under their category heading. */
+.waiter-menu-group + .waiter-menu-group {
+  margin-top: 22px;
+}
+.waiter-menu-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-md, 1rem);
+  font-weight: 700;
+  color: var(--text);
+}
+.waiter-menu-heading small {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+/* ---------- Waiter order screen on tablets ---------- */
+.waiter-cat-pills {
+  margin: 16px 0;
+}
+/* The bar that jumps to the order: only where the order sits below the menu (upright tablets and phones). */
+.waiter-cart-bar {
+  display: none;
+}
+
+@media (max-width: 1200px) {
+  /* Twenty categories in one row that slides sideways, pinned under the header while the dishes scroll. */
+  .waiter-cat-pills {
+    position: sticky;
+    top: var(--shell-h);
+    z-index: 5;
+    flex-wrap: nowrap;
+    margin: 12px -24px;
+    padding: 10px 24px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .waiter-cat-pills::-webkit-scrollbar {
+    display: none;
+  }
+  .waiter-cat-pills button {
+    flex: 0 0 auto;
+  }
+}
+
+/* A tablet lying on its side: the order stays beside the menu, always in view. */
+@media (min-width: 900px) and (max-width: 1200px) {
+  .waiter-order-pad {
+    grid-template-columns: minmax(0, 1fr) 330px;
+    gap: 16px;
+  }
+  .waiter-pad-cart {
+    position: sticky;
+    top: calc(var(--shell-h) + 12px);
+    max-height: calc(100dvh - var(--shell-h) - 24px);
+    padding: 16px;
+  }
+  .waiter-pad-cart > .waiter-cart-items {
+    min-height: 110px;
+    overflow-y: auto;
+  }
+  .waiter-menu-grid {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  }
+}
+
+/* An upright tablet or a phone: the order is below the menu, so a bar at the bottom carries the count, the total
+   and the send button, and jumps to the order. */
+@media (max-width: 899px) {
+  .waiter-cart-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    gap: 10px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--line-strong);
+    box-shadow: 0 -6px 18px rgb(0 0 0 / 10%);
+  }
+  .waiter-cart-bar button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 52px;
+    border-radius: var(--radius);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+  }
+  .waiter-cart-bar-view {
+    flex: 1 1 0;
+    justify-content: flex-start;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    text-align: left;
+  }
+  .waiter-cart-bar-view span {
+    display: flex;
+    flex-direction: column;
+  }
+  .waiter-cart-bar-view small {
+    color: var(--text-2);
+    font-weight: 500;
+  }
+  .waiter-cart-bar-send {
+    flex: 1 1 0;
+    border: 0;
+    background: var(--brand);
+    color: var(--on-brand);
+  }
+  .waiter-cart-bar-send:disabled {
+    opacity: 0.6;
+  }
+  /* Room so the bar never covers the last dish or the order's own send button. */
+  .waiter-order-pad {
+    padding-bottom: 84px;
+  }
+  .waiter-pad-cart {
+    scroll-margin-top: calc(var(--shell-h) + 70px);
+  }
+}
+
+@media (max-width: 850px) {
+  .waiter-cat-pills {
+    margin: 12px -16px;
+    padding: 10px 16px;
+  }
+}
+/* An upright tablet has room for three dishes in a row; a phone keeps two. */
+@media (min-width: 600px) and (max-width: 899px) {
+  .waiter-menu-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -98,3 +98,72 @@ export function bookingSuffix(bookings: TableBooking[]) {
   if (!bookings.length) return ''
   return ` · Booked ${bookings.map(b => b.timeLabel).join(', ')}`
 }
+
+/** How long before the booked time the first reminder is given, and how long after it a missing guest is flagged. */
+export const BOOKING_HEADS_UP_MINUTES = 15
+export const BOOKING_NO_SHOW_MINUTES = 15
+
+export type BookingReminder = {
+  /** One per booking, booked time and stage: a device shows each once; moving the booking's time reminds again. */
+  key: string
+  stage: 'soon' | 'due' | 'late'
+  title: string
+  message: string
+  table: string
+}
+
+/**
+ * The reminder each of today's waited-for bookings is at right now: "soon" from 15 minutes before, "due" from the
+ * booked time, "late" once the guest is 15 minutes overdue and still not marked as arrived. Only the current stage
+ * of a booking is returned, so a tablet switched on late is told once, not three times.
+ */
+export function bookingReminders(reservations: Entry[] | undefined, now = new Date()): BookingReminder[] {
+  const today = localDate(now.toISOString())
+  return bookingsToday(reservations, now)
+    .filter(booking => booking.minutesUntil <= BOOKING_HEADS_UP_MINUTES)
+    .map(booking => {
+      const stage = booking.minutesUntil > 0 ? 'soon' : booking.minutesUntil > -BOOKING_NO_SHOW_MINUTES ? 'due' : 'late'
+      const who = `${booking.name}${booking.guests ? ', ' + booking.guests + (booking.guests === '1' ? ' guest' : ' guests') : ''}`
+      const where = bookingTableLabel(booking.table)
+      const text = {
+        soon: { title: `Booking in ${booking.minutesUntil} min`, message: `${who} booked ${where} for ${booking.timeLabel}. Get the table ready.` },
+        due: { title: 'Booking time now', message: `${who}: ${where} is booked for ${booking.timeLabel}, now. Mark the booking "Arrived" when they come.` },
+        late: { title: 'Booked guest has not arrived', message: `${who} booked ${where} for ${booking.timeLabel} and is ${-booking.minutesUntil} min late. Call them, or cancel the booking to free the table.` },
+      }[stage]
+      return { key: [booking.id, today, booking.time, stage].join('|'), stage, table: booking.table, ...text } as BookingReminder
+    })
+}
+
+/** Two bookings of one table must be at least this far apart. */
+export const BOOKING_GAP_MINUTES = 90
+
+/**
+ * The tables that can take a booking on that date at that time: not booked within 90 minutes of it, and, for a
+ * booking that starts within the next 90 minutes today, not sitting guests right now (`busyNow`: tables with a
+ * running bill). `ignoreId` leaves one booking out, for moving that booking itself.
+ */
+export function tablesFreeAt(
+  tables: string[],
+  reservations: Entry[] | undefined,
+  date: string,
+  time: string,
+  options: { busyNow?: string[]; now?: Date; ignoreId?: string } = {}
+): string[] {
+  const at = minutesOfDay(time)
+  if (at === null) return tables
+  const now = options.now || new Date()
+  const taken = new Set(
+    (reservations || [])
+      .filter(r => !r.archived && r.id !== options.ignoreId && r.values.status === 'Booked' && r.values.date === date)
+      .filter(r => {
+        const other = minutesOfDay(r.values.time)
+        return other !== null && Math.abs(other - at) < BOOKING_GAP_MINUTES
+      })
+      .map(r => normalizeTableName(r.values.table))
+  )
+  const untilStart = at - nowMinutesInRestaurant(now)
+  if (date === localDate(now.toISOString()) && untilStart < BOOKING_GAP_MINUTES && untilStart > -BOOKING_GAP_MINUTES) {
+    for (const table of options.busyNow || []) taken.add(normalizeTableName(table))
+  }
+  return tables.filter(table => !taken.has(normalizeTableName(table)))
+}

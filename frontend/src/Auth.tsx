@@ -46,6 +46,7 @@ import {
   type RealtimeEvent,
 } from './admin/service'
 import { loadDemoWorkspace, setBranchName, setSampleData } from './admin/demo-data'
+import { bookingReminders } from './admin/bookings'
 import { MAIN_STATION, assignedStations, savedStations } from './admin/stations'
 import './Auth.css'
 import './admin/OrderSources.css'
@@ -363,6 +364,8 @@ let demoInstall = false
 /** Heading of the device notification for an alert; the alert's own sentence is the body. */
 function alertTitle(event: RealtimeEvent) {
   switch (event.type) {
+    case 'booking:reminder':
+      return event.title || 'Booking'
     case 'order:waiter-called':
       return 'Pick up now'
     case 'order:cancelled':
@@ -535,6 +538,54 @@ function AuthenticatedApp() {
         }
       }
     })
+  }, [user])
+
+  // Booking reminders for the people who run the floor: 15 minutes before, at the booked time, and when the guest
+  // is 15 minutes late. Worked out on each device from its own copy of the bookings and the clock, so nothing
+  // depends on the server staying awake; each device shows each reminder once.
+  useEffect(() => {
+    if (!user || !['owner', 'manager', 'cashier'].includes(user.role)) return
+    const check = () => {
+      let due: ReturnType<typeof bookingReminders>
+      try {
+        due = bookingReminders(loadDemoWorkspace().data.records.reservations)
+      } catch {
+        return
+      }
+      if (!due.length) return
+      const storeKey = 'restaurant.booking-reminders.' + (user.branch || 'main')
+      let seen: string[] = []
+      try {
+        seen = JSON.parse(localStorage.getItem(storeKey) || '[]')
+      } catch {
+        seen = []
+      }
+      const fresh = due.filter(reminder => !seen.includes(reminder.key))
+      if (!fresh.length) return
+      try {
+        localStorage.setItem(storeKey, JSON.stringify([...fresh.map(reminder => reminder.key), ...seen].slice(0, 300)))
+      } catch {
+        // Without storage the reminder may repeat after a reload; better than not showing it.
+      }
+      for (const reminder of fresh) {
+        const event: RealtimeEvent = { type: 'booking:reminder', title: reminder.title, message: reminder.message, table: reminder.table, timestamp: new Date().toISOString() }
+        setLiveToast(event)
+        setAlerts(current => [event, ...current].slice(0, 30))
+        setUnread(count => count + 1)
+        alertDevice(reminder.title, reminder.message, 'restaurant-booking-' + reminder.key)
+      }
+      playNotificationChime('bill')
+      window.setTimeout(() => playNotificationChime('bill'), 450)
+    }
+    // A moment after opening, so the screen has fetched today's bookings first.
+    const first = window.setTimeout(check, 4000)
+    const timer = window.setInterval(check, 30000)
+    window.addEventListener('restaurant-workspace-changed', check)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(timer)
+      window.removeEventListener('restaurant-workspace-changed', check)
+    }
   }, [user])
 
   // A screen found out its sign-in is no longer valid: go back to the sign-in page and say why.

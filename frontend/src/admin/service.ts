@@ -22,6 +22,10 @@ export type RealtimeEvent = {
     | 'menu:availability'
     | 'cash:updated'
     | 'hr:updated'
+    /** Made on the device itself, from the clock: a booking is about to start, is due, or the guest is late. */
+    | 'booking:reminder'
+  /** For alerts with their own heading (booking reminders). */
+  title?: string
   itemId?: number
   /** The restaurant it happened in; screens of another branch never get it. */
   branch?: string

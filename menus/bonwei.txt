@@ -1,0 +1,80 @@
+# Bonwei menu, typed from the client's PDF (Bonwai Menu).
+# One dish per line:  name | price | description (optional).   A line starting with "## " opens a category.
+# scripts/import-menu.mjs loads this file into a running install.
+# The PDF prices each soup as Full and Half: here each size is its own dish.
+
+## On Wok
+Kung Pao Chicken | 1999 | Stir-fried chicken with roasted peanuts & bell pepper in savory sauce
+Cashew Nut Chicken | 2149 | Stir-fried chicken topped with roasted cashew nut, glazed with sweet and spicy sauce
+Hot Garlic Chicken | 2149 | Delicious stir fried chicken, bell pepper with hot & spicy sauce
+Oyster Chicken | 2149 | Stir-fried chicken with black mushroom & onion, salty & umami flavor
+Red Dragon Chicken | 2149 | Fried chicken with dry red chili & bell pepper, delicious hot & savory flavor
+Spicy Chicken | 2149 | Fried chicken with special Korean sauce
+Black Pepper Chicken | 2049 | Fried chicken with capsicum, bell pepper, onion & spicy peppery sauce
+Sweet Chili Chicken | 2049 | Fried chicken with delicious sweet chili sauce
+Basil Chicken | 1949 | Fried chicken with red bell pepper and onion and delicious pesto sauce
+Sweet & Sour | 1949 | Stir fried cube chicken with vegetable and sweet and sour sauce
+Manchurian Chicken | 1949 | All time favorite chicken with sweet and spicy sauce
+Shashlik Chicken | 1949 | Fried chicken with bell pepper, sweet and tangy sauce
+Roast Almond Chicken | 2249 | Stir fried chicken with mild and salty sauce
+Roast Garlic Chicken | 2249 | Finger fried chicken with capsicum, onion and mushroom with mild and salty sauce, topped with roast garlic
+Chicken Chilli Dry | 2149 | Stir fried sliced chicken with green chilli and spicy flavour
+
+## Appetizers
+Dynamite Chicken | 1949 | Fried cube chicken deep in batter, sweet and tangy sauce
+Tempura Prawn | 2149 | Deep fried prawns in batter
+Volcano Prawn | 2149 | Crunchy fried shrimp prawn with spicy and tangy sauce
+Crispy Fried Prawn | 2149 | Deep fried prawn with spicy mayo base sauce
+Cheese Fish | 2349 | Fried fish, cheesy and crispy, with tartar sauce
+Finger Fish | 1999 | Crispy fried fish, hot and spicy flavor, with mayo base sauce
+Fish Cracker | 649 | Deep fried cracker
+Drum Stick | 1249 | Spicy minced chicken drum sticks, seasoned with Chinese spices and perfectly fried to golden brown
+Spicy Korean Wings | 1449 | Deep fried wings glazed in spicy and tangy sauce
+Smoky B.B.Q Wings | 1449 | Deep fried chicken wings glazed in spicy and smoky sauce
+
+## Chow Mein
+Chicken Chow Mein | 1949 | Chinese noodles stir fried with julienne cut chicken & seasonal vegetables
+Spicy Thai Noodle | 1849 | Egg noodles with stir fried chicken and bell pepper
+Bangkok Style Noodle | 2199 | Fettuccine strips served with vegetable and spicy sauce
+Vegetable Chow Mein | 1749 | Chinese noodles stir fried with julienne cut vegetables
+American Chop Suey | 1749 | Stir fried chicken glazed in mild sauce & topped on crispy noodles
+Asian Beef Noodle | 2149 | Stir fried vegetable with beef slices
+
+## Rice
+Chicken Fried Rice | 1849
+Egg Fried Rice | 1749
+Vegetable Rice | 1549
+Bonwei Special Rice | 1899
+Masala Rice | 1749
+Garlic Rice | 1649
+Steam Rice | 1349
+
+## Beef Special
+Crispy Shanghai Beef | 2349 | Crispy fried beef slices glazed in sweet and savory sauce
+Beef Chilli Dry | 2349 | Sliced beef marinated with Chinese spices, stir-fried with green chillies, garlic in soya sauce
+Beef in Oyster Sauce | 2399 | Stir-fried beef with black mushroom & seasonal vegetables in oyster sauce
+Mongolian Beef | 2349 | Fried beef slices with English vegetable, spicy and umami flavor
+Mala Beef | 2349 | Fried beef with bell pepper and broccoli, glazed in sweet and tangy sauce
+
+## Soup
+Bonwei Special Soup (Full) | 2249 | Delightful thick soup with chicken, prawns, mushroom and vegetable
+Bonwei Special Soup (Half) | 1249 | Delightful thick soup with chicken, prawns, mushroom and vegetable
+Chicken Corn Soup (Full) | 1999 | Delicious thick soup with chicken and sweet corn
+Chicken Corn Soup (Half) | 1099 | Delicious thick soup with chicken and sweet corn
+Hot & Sour Soup (Full) | 2049 | All time favorite soup prepared with chicken broth, chicken & Chinese herbs
+Hot & Sour Soup (Half) | 1149 | All time favorite soup prepared with chicken broth, chicken & Chinese herbs
+Tom Yum Soup (Full) | 2149 | Delightful clear soup with chicken and prawns, herbal and spicy savory
+Tom Yum Soup (Half) | 1249 | Delightful clear soup with chicken and prawns, herbal and spicy savory
+Thai Soup (Full) | 2149 | Clear soup, fresh herbs, pungent, aromatic
+Thai Soup (Half) | 1199 | Clear soup, fresh herbs, pungent, aromatic
+Chili Coriander Soup (Full) | 1649 | Roasted Kashmiri chili, vegetable broth and garlic shrimp
+Chili Coriander Soup (Half) | 849 | Roasted Kashmiri chili, vegetable broth and garlic shrimp
+
+## Beverages
+Soft Drink | 249 | Regular or Diet
+Fresh Lime | 349 | Sprite, Water or Soda
+Large Water | 249
+Small Water | 149
+Tea | 299
+Green Tea | 299
+Mint Margarita | 449

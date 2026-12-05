@@ -56,7 +56,7 @@ import Pager from './admin/Pager'
 import { usePage } from './admin/usePage'
 import { brandsOf, brandsOnOrder } from './admin/brands'
 import BrandChip from './admin/BrandChip'
-import { formatBookingTime, normalizeTableName } from './admin/bookings'
+import { formatBookingTime, normalizeTableName, tablesFreeAt } from './admin/bookings'
 import MemberForm from './admin/MemberForm'
 import MemberOrders from './admin/MemberOrders'
 import { memberOrders, type NewMemberValues } from './admin/members'
@@ -97,7 +97,9 @@ export default function Cashier({
 
   // Reception: Book a Table state
   const [showBookingForm, setShowBookingForm] = useState(false)
-  const [bookingFilter, setBookingFilter] = useState<'All' | 'Booked' | 'Arrived' | 'Cancelled'>('All')
+  const [bookingFilter, setBookingFilter] = useState<'All' | 'Requested' | 'Booked' | 'Arrived' | 'Cancelled'>('All')
+  /** The table staff picked for each website booking request before confirming it. */
+  const [requestTables, setRequestTables] = useState<Record<string, string>>({})
   const [bookingDraft, setNewBooking] = useState(() => ({
     memberId: '',
     name: '',
@@ -294,6 +296,13 @@ export default function Cashier({
     setNotice(`✅ Allowed! ${discountPct}% Discount approved for ${custName} (${memberId}).${phone ? ' Tap the WhatsApp button to tell them.' : ''}`)
   }
 
+  /** The tables a booking on that date and time can be given: not booked around then, and not seated right now. */
+  function freeTablesFor(date: string, time: string) {
+    const busyNow = orders.filter(order => order.mode === 'Dine-in' && !paidOrderIds.has(order.id)).map(order => order.table)
+    const free = tablesFreeAt(tables.map(t => t.values.name), reservations, date, time, { busyNow })
+    return tables.filter(t => free.includes(t.values.name))
+  }
+
   function bookedTimesFor(tableName: string, date: string) {
     return reservations
       .filter(
@@ -310,6 +319,10 @@ export default function Cashier({
     e.preventDefault()
     if (!newBooking.name.trim()) {
       setError('Guest name is required to book a table.')
+      return
+    }
+    if (!freeTablesFor(newBooking.date, newBooking.time).some(t => t.values.name === bookingDraft.table)) {
+      setError('Choose a table that is free at that time.')
       return
     }
     const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
@@ -382,6 +395,38 @@ export default function Cashier({
     }
   }
 
+  /** A booking request from the website: staff choose the table and confirm it, or decline it. */
+  function confirmWebsiteBooking(bookingId: string) {
+    const booking = reservations.find(r => r.id === bookingId)
+    const table = requestTables[bookingId] || ''
+    if (!booking) return
+    if (!table) {
+      setError(`Choose a table for ${booking.values.name} before confirming.`)
+      return
+    }
+    const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+    const clash = bookedTimesFor(table, booking.values.date).find(t => Math.abs(toMinutes(t) - toMinutes(booking.values.time)) < 90)
+    if (clash) {
+      setError(`Table ${table} is already booked at ${formatBookingTime(clash)} on ${booking.values.date}. Choose another table.`)
+      return
+    }
+    const updated = (adminData.records.reservations || []).map(r =>
+      r.id === bookingId ? { ...r, values: { ...r.values, status: 'Booked', table, confirmedBy: cashierName } } : r
+    )
+    if (saveWorkspaceData({ ...adminData, records: { ...adminData.records, reservations: updated } })) {
+      setNotice(`Website booking confirmed: ${booking.values.name} at Table ${table}. Let the guest know on WhatsApp.`)
+      if (booking.values.phone) {
+        setLastWhatsAppLink({
+          label: `Send the booking confirmation to ${booking.values.phone} on WhatsApp`,
+          url: buildWhatsAppUrl(
+            booking.values.phone,
+            `📅 Your table at ${name} is confirmed! ${booking.values.guests} guests on ${booking.values.date} at ${booking.values.time}, Table ${table}. We look forward to welcoming you!`
+          ),
+        })
+      }
+    }
+  }
+
   function updateBookingStatus(bookingId: string, status: 'Booked' | 'Arrived' | 'Cancelled') {
     const updated = (adminData.records.reservations || []).map(r =>
       r.id === bookingId ? { ...r, values: { ...r.values, status } } : r
@@ -414,6 +459,7 @@ export default function Cashier({
   const today = localDate(new Date().toISOString())
   const todaysOrders = orders.filter(order => localDate(order.created) === today)
   const activeBookingsCount = reservations.filter(r => r.values.status === 'Booked').length
+  const bookingRequestsCount = reservations.filter(r => r.values.status === 'Requested').length
 
   const matchingCustomers = customers.filter(c => {
     if (!customerLookupQuery.trim()) return true
@@ -442,6 +488,8 @@ export default function Cashier({
       .join(' ')
       .toLowerCase()
       .includes(words)
+
+  const bookingFree = freeTablesFor(newBooking.date, newBooking.time)
 
   // Bills to collect: every order that is not paid yet, whatever day it was opened. Guests who asked for the
   // bill come first, then the tables that have been waiting longest.
@@ -495,6 +543,7 @@ export default function Cashier({
           >
             <Calendar size={14} />
             Book a Table ({activeBookingsCount})
+            {bookingRequestsCount > 0 && <span className="cashier-request-badge">{bookingRequestsCount} new</span>}
           </button>
           <button
             type="button"
@@ -814,20 +863,28 @@ export default function Cashier({
                   </label>
                   <label>
                     Assign Table # *
+                    {/* Only tables that are free on that date at that time; change the date or time and the list follows. */}
                     <select
-                      value={newBooking.table}
+                      required
+                      value={bookingFree.some(t => t.values.name === bookingDraft.table) ? bookingDraft.table : ''}
                       onChange={e => setNewBooking({ ...newBooking, table: e.target.value })}
                     >
-                      {tables.map(t => {
+                      <option value="">{bookingFree.length ? `Choose a table… (${bookingFree.length} free)` : 'No table is free at this time'}</option>
+                      {bookingFree.map(t => {
                         const times = bookedTimesFor(t.values.name, newBooking.date)
                         return (
                           <option key={t.id} value={t.values.name}>
                             Table {t.values.name} ({t.values.area} · {t.values.seats} seats)
-                            {times.length ? ` · Booked ${times.map(formatBookingTime).join(', ')}` : ''}
+                            {times.length ? ` · also booked ${times.map(formatBookingTime).join(', ')}` : ''}
                           </option>
                         )
                       })}
                     </select>
+                    {bookingFree.length < tables.length && (
+                      <small className="booking-free-note">
+                        {tables.length - bookingFree.length} of {tables.length} tables are taken at {formatBookingTime(newBooking.time)} and are not listed.
+                      </small>
+                    )}
                   </label>
                   <label className="cashier-span-2">
                     Special Request / Birthday Setup Notes
@@ -848,7 +905,7 @@ export default function Cashier({
 
             <div className="cashier-filters">
               <div className="cashier-chip-row">
-                {(['All', 'Booked', 'Arrived', 'Cancelled'] as const).map(st => (
+                {(['All', 'Requested', 'Booked', 'Arrived', 'Cancelled'] as const).map(st => (
                   <button
                     key={st}
                     type="button"
@@ -879,12 +936,29 @@ export default function Cashier({
                     <tr key={res.id}>
                       <td>
                         <strong>{res.values.name}</strong>
+                        {res.values.source === 'Website' && <span className="cashier-source-tag">Website</span>}
                         <small>
                           <Phone size={11} /> {res.values.phone || 'No phone'}
                         </small>
                       </td>
                       <td>
-                        <strong>Table {res.values.table}</strong>
+                        {res.values.status === 'Requested' ? (
+                          <select
+                            aria-label={`Table for ${res.values.name}`}
+                            value={requestTables[res.id] || ''}
+                            onChange={e => setRequestTables(current => ({ ...current, [res.id]: e.target.value }))}
+                          >
+                            <option value="">Choose a table…</option>
+                            {freeTablesFor(res.values.date, res.values.time).map(t => (
+                              <option key={t.id} value={t.values.name}>
+                                {t.values.name}
+                                {t.values.seats ? ` (${t.values.seats} seats)` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <strong>{res.values.table ? `Table ${res.values.table}` : 'No table yet'}</strong>
+                        )}
                         <small>
                           <Users size={11} /> {res.values.guests} Guests
                         </small>
@@ -906,15 +980,27 @@ export default function Cashier({
                               ? 'ready'
                               : res.values.status === 'Cancelled'
                               ? 'completed'
+                              : res.values.status === 'Requested'
+                              ? 'new'
                               : 'preparing')
                           }
                         >
-                          {res.values.status}
+                          {res.values.status === 'Requested' ? 'Request – confirm' : res.values.status}
                         </span>
                       </td>
                       <td>
                         <div className="cashier-row-actions">
-                          {res.values.status !== 'Arrived' && (
+                          {res.values.status === 'Requested' && (
+                            <>
+                              <button type="button" className="counter-bill-button" onClick={() => confirmWebsiteBooking(res.id)}>
+                                ✓ Confirm
+                              </button>
+                              <button type="button" className="counter-serve-button" onClick={() => updateBookingStatus(res.id, 'Cancelled')}>
+                                Decline
+                              </button>
+                            </>
+                          )}
+                          {res.values.status !== 'Arrived' && res.values.status !== 'Requested' && (
                             <button
                               type="button"
                               className="counter-bill-button"
@@ -936,7 +1022,9 @@ export default function Cashier({
                             <a
                               href={buildWhatsAppUrl(
                                 res.values.phone,
-                                `📅 Reminder from ${name}: Your booking for Table ${res.values.table} (${res.values.guests} guests) on ${res.values.date} at ${res.values.time} is confirmed!`
+                                res.values.status === 'Requested'
+                                  ? `Hello ${res.values.name}, thank you for your booking request at ${name} for ${res.values.guests} guests on ${res.values.date} at ${res.values.time}. We will confirm it shortly.`
+                                  : `📅 Reminder from ${name}: Your booking for Table ${res.values.table} (${res.values.guests} guests) on ${res.values.date} at ${res.values.time} is confirmed!`
                               )}
                               target="_blank"
                               rel="noreferrer"

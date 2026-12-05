@@ -9,7 +9,7 @@ const date = { key: 'date', label: 'Date', type: 'date' as const }
 export const modules: Module[] = [
   { id: 'menu', title: 'Menu', singular: 'menu item', description: 'Prices and availability are shared with the POS. Existing orders keep their original prices.', fields: [name,{key:'category',label:'Category'},{key:'price',label:'Price (Rs)',type:'number',min:0,step:'0.01'},{key:'detail',label:'Description',optional:true},{key:'available',label:'Availability',options:['Available','Unavailable']}] },
   { id: 'tables', title: 'Tables', singular: 'table', description: 'Maintain table numbers and capacity. Active POS orders determine occupancy.', fields: [name,{key:'seats',label:'Seats',type:'number',min:1},{key:'area',label:'Area',options:['Main hall','Family area','Outdoor']}] },
-  { id: 'reservations', title: 'Reservations', singular: 'reservation', description: 'Record bookings and arrival status. A booked table shows its booking on the waiter and POS screens.', fields: [name,phone,date,{key:'time',label:'Time',type:'time'},{key:'guests',label:'Guests',type:'number',min:1},{key:'table',label:'Table number'},{key:'status',label:'Status',options:['Booked','Arrived','Cancelled']},notes] },
+  { id: 'reservations', title: 'Reservations', singular: 'reservation', description: 'Record bookings and arrival status. A booked table shows its booking on the waiter and POS screens.', fields: [name,phone,date,{key:'time',label:'Time',type:'time'},{key:'guests',label:'Guests',type:'number',min:1},{key:'table',label:'Table number'},{key:'status',label:'Status',options:['Requested','Booked','Arrived','Cancelled']},notes] },
   { id: 'inventory', title: 'Inventory', singular: 'ingredient', description: 'Simple manual stock counts. Deliveries, issues to the kitchen and approvals are in the Store.', fields: [name,{key:'unit',label:'Unit',options:['lb','oz','gallon','fl oz','piece','pack']},{key:'quantity',label:'On hand',type:'number',min:0,step:'0.001'},{key:'minimum',label:'Low-stock threshold',type:'number',min:0,step:'0.001'},notes] },
   { id: 'suppliers', title: 'Suppliers', singular: 'supplier', description: 'Keep supplier contact details in one place.', fields: [name,phone,{key:'address',label:'Address',optional:true},notes] },
   { id: 'purchases', title: 'Purchases', singular: 'purchase', description: 'A simple register of purchase invoices and whether they are paid. Stock received is recorded in the Store.', fields: [{key:'name',label:'Invoice / reference'},{key:'supplier',label:'Supplier'},date,amount,{key:'status',label:'Payment status',options:['Unpaid','Paid']},notes] },
@@ -58,6 +58,11 @@ export const stationSchema = z.object({
   serveNow: z.boolean().default(false),
   /** Ids of the kitchen logins that work on this station; they only see this station's dishes. */
   staff: z.array(z.string().max(80)).max(50).default([]),
+  /**
+   * Restaurants sharing the place whose dishes are cooked here; empty means all of them. With restaurants chosen
+   * and no categories, the station takes every dish of those restaurants.
+   */
+  brands: z.array(z.string().max(60)).max(6).default([]),
 })
 export type Station = z.infer<typeof stationSchema>
 /**

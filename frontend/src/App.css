@@ -1231,3 +1231,12 @@
 .pos-table-grid button.bill-out.late small {
   color: var(--danger);
 }
+
+.pos-no-tables {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}

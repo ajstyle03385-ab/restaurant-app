@@ -305,3 +305,9 @@
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
+
+.station-brand-line {
+  display: block;
+  font-weight: 600;
+  color: var(--text);
+}
